@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { Networks, scValToNative, xdr } from '@stellar/stellar-sdk';
+import { invoice, sac } from '../invoices.mjs';
+
+export type Seed = ReturnType<typeof invoice>;
+export type Pair = {
+  network: string;
+  assetContract: string;
+  receiver: string;
+  payer: string;
+  afterLedger: number;
+  A: Seed;
+  B: Seed;
+};
+export type Extra = Seed & { afterLedger: number };
+export type Transfer = {
+  id: string;
+  txHash: string;
+  ledger: number;
+  ledgerClosedAt: string;
+  type: string;
+  contractId: string;
+  topic: string[];
+  value: string;
+};
+export type Confirmation = {
+  status: string;
+  txHash?: string;
+  ledger?: number;
+};
+export type Checked = { event: Transfer; tx: Confirmation };
+export type Row = Seed & {
+  label: string;
+  afterLedger: number;
+  receivedStroops: string;
+};
+
+export function balance(row: Row) {
+  const paid = BigInt(row.receivedStroops);
+  const due = BigInt(row.dueStroops);
+  const status = paid === 0n ? 'Awaiting' : paid < due ? 'Partial' : paid === due ? 'Paid' : 'Overpaid';
+  return {
+    ...row,
+    status,
+    outstandingStroops: (paid < due ? due - paid : 0n).toString(),
+    overpaidStroops: (paid > due ? paid - due : 0n).toString(),
+  };
+}
+
+export type Allocation = { id: string; amount: bigint };
+
+export function classify(pair: Pair, rows: Row[], { event: e, tx }: Checked): Allocation | string {
+  assert.equal(pair.network, Networks.TESTNET);
+  assert.ok(typeof e.id === 'string' && e.id.length > 0 && Number.isSafeInteger(e.ledger) && e.ledger > 0);
+  assert.match(e.txHash, /^[0-9a-f]{64}$/);
+  if (tx.status !== 'SUCCESS' && tx.status !== 'FAILED') {
+    throw Error(`Transaction not finalized: ${e.txHash}`);
+  }
+  assert.equal(tx.txHash, e.txHash, 'Transaction hash mismatch');
+  assert.equal(tx.ledger, e.ledger, 'Transaction ledger mismatch');
+  if (tx.status === 'FAILED') return 'failed transaction';
+  if (e.type !== 'contract' || e.contractId !== sac) return 'wrong asset or event type';
+
+  const topics = e.topic.map(s => xdr.ScVal.fromXdr(s, 'base64'));
+  if (
+    topics.length !== 4 ||
+    topics[0].type !== 'scvSymbol' ||
+    topics[1].type !== 'scvAddress' ||
+    topics[2].type !== 'scvAddress' ||
+    topics[3].type !== 'scvString'
+  ) {
+    return 'wrong topics';
+  }
+  const [kind, from, to, asset] = topics.map(t => scValToNative(t));
+  if (kind !== 'transfer' || asset !== 'native') return 'not a native transfer';
+  if (to !== pair.receiver) return 'wrong receiver';
+  if (from !== pair.payer) return 'unsupported payer';
+
+  const v = xdr.ScVal.fromXdr(e.value, 'base64');
+  if (v.type !== 'scvMap' || !v.map) return 'missing muxed ID';
+  if (v.map.length !== 2) return 'invalid transfer fields';
+  const [amount, id] = v.map;
+  if (
+    amount.key.type !== 'scvSymbol' ||
+    scValToNative(amount.key) !== 'amount' ||
+    id.key.type !== 'scvSymbol' ||
+    scValToNative(id.key) !== 'to_muxed_id'
+  ) {
+    return 'invalid transfer fields';
+  }
+  const amountVal = amount.val;
+  const idVal = id.val;
+  if (amountVal.type !== 'scvI128' || idVal.type !== 'scvU64') return 'invalid transfer fields';
+  const value: bigint = scValToNative(amountVal);
+  if (value <= 0n) return 'nonpositive amount';
+  const row = rows.find(r => r.id === idVal.value.toString());
+  if (!row) return 'unknown muxed ID';
+  if (e.ledger <= row.afterLedger) return 'before invoice';
+  return { id: row.id, amount: value };
+}
