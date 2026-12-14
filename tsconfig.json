@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["reconciliation/**/*.ts", "web/**/*.ts"]
+  "include": ["reconciliation/**/*.ts", "web/**/*.ts", "check-receipts.ts"]
 }

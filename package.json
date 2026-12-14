@@ -9,7 +9,9 @@
     "test": "node --test *.test.mjs reconciliation/*.test.ts web/*.test.ts",
     "typecheck": "tsc --noEmit",
     "reconcile": "node reconciliation/cli.ts",
-    "start": "node web/start.ts"
+    "start": "node web/start.ts",
+    "verify:receipts": "node check-receipts.ts",
+    "check": "npm run typecheck && node --check web/public/app.js && npm test"
   },
   "dependencies": {
     "@fontsource-variable/afacad-flux": "5.3.1",
@@ -19,5 +21,6 @@
   "devDependencies": {
     "@types/node": "24.19.5",
     "typescript": "7.0.2"
-  }
+  },
+  "license": "MIT"
 }
