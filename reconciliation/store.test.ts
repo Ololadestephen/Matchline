@@ -74,13 +74,10 @@ test('persists idempotent allocations across restart, exact payment, and overpay
 
   let snapshot = store.snapshot();
   assert.equal(snapshot.events.length, 2);
-  assert.deepEqual(row(snapshot, 'A'), {
-    ...row(snapshot, 'A'),
-    status: 'Awaiting',
-    receivedStroops: '0',
-    outstandingStroops: '50000000',
-    overpaidStroops: '0',
-  });
+  assert.equal(row(snapshot, 'A').status, 'Awaiting');
+  assert.equal(row(snapshot, 'A').receivedStroops, '0');
+  assert.equal(row(snapshot, 'A').outstandingStroops, '50000000');
+  assert.equal(row(snapshot, 'A').overpaidStroops, '0');
   assert.equal(row(snapshot, 'B').status, 'Paid');
   assert.equal(row(snapshot, 'B').receivedStroops, '50000000');
   assert.equal(row(snapshot, 'C').status, 'Partial');
@@ -98,7 +95,13 @@ test('persists idempotent allocations across restart, exact payment, and overpay
 
   const c20 = checked(fixtureC.id, validLedger, 20_000_000n, 'c-exact-20m');
   const c1 = checked(fixtureC.id, validLedger, 1n, 'c-overpay-one-stroop');
-  store.commit(store.point().revision, end, [c20, structuredClone(c20), c1]);
+  store.commit(store.point().revision, end, [c20, structuredClone(c20)]);
+  snapshot = store.snapshot();
+  assert.equal(snapshot.events.length, 3);
+  assert.equal(row(snapshot, 'C').status, 'Paid');
+  assert.equal(row(snapshot, 'C').receivedStroops, '50000000');
+  assert.equal(row(snapshot, 'C').outstandingStroops, '0');
+  store.commit(store.point().revision, end, [c1]);
   snapshot = store.snapshot();
   assert.equal(snapshot.events.length, 4);
   assert.equal(row(snapshot, 'C').receivedStroops, '50000001');

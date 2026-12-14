@@ -80,7 +80,7 @@ function eventFrom(row: SqlRow): EventRecord {
 }
 
 export class Store {
-  readonly db: DatabaseSync;
+  private readonly db: DatabaseSync;
   readonly pair: Pair;
 
   constructor(file: string, pair: Pair, extra?: Extra) {
@@ -166,11 +166,12 @@ CREATE TABLE IF NOT EXISTS events (
     }
   }
 
-  private atomic(fn: () => void) {
+  private atomic<T>(fn: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      fn();
+      const result = fn();
       this.db.exec('COMMIT');
+      return result;
     } catch (err) {
       this.db.exec('ROLLBACK');
       throw err;
@@ -195,14 +196,14 @@ CREATE TABLE IF NOT EXISTS events (
   }
 
   snapshot(): Snapshot {
-    return {
+    return this.atomic(() => ({
       checkpoint: this.point(),
       invoices: this.rows().map(balance),
       events: this.db
         .prepare('SELECT id,ledger,txHash,invoiceId,amount,reason FROM events ORDER BY ledger,id')
         .all()
         .map(row => eventFrom(row)),
-    };
+    }));
   }
 
   stale(revision: number, error: string) {
