@@ -68,7 +68,7 @@ function tile(label) {
     return `<span class="tile tile-b" aria-hidden="true"><svg viewBox="0 0 28 28"><g fill="none" stroke="#315ec9" stroke-width="2.3"><ellipse cx="14" cy="14" rx="10" ry="5.2" transform="rotate(-28 14 14)"/><ellipse cx="14" cy="14" rx="10" ry="5.2" transform="rotate(28 14 14)"/></g></svg></span>`;
   if (label === 'C')
     return `<span class="tile tile-c" aria-hidden="true"><svg viewBox="0 0 28 28"><g fill="#139b78"><ellipse cx="14" cy="8" rx="4.7" ry="5.4"/><ellipse cx="14" cy="20" rx="4.7" ry="5.4"/><ellipse cx="8" cy="14" rx="5.4" ry="4.7"/><ellipse cx="20" cy="14" rx="5.4" ry="4.7"/></g><circle cx="14" cy="14" r="3" fill="#d8f5e7"/></svg></span>`;
-  return `<span class="tile tile-custom" aria-hidden="true"><svg viewBox="0 0 28 28"><path d="M8 3.8h12v20.4l-2-1.5-2 1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5Z" fill="none" stroke="#2f6e8e" stroke-width="1.9" stroke-linejoin="round"/><path d="M11 9h6M11 13h6M11 17h4" stroke="#2f6e8e" stroke-width="1.8" stroke-linecap="round"/></svg></span>`;
+  return `<span class="tile tile-custom" aria-hidden="true"><svg viewBox="0 0 28 28"><path d="M8 3.8h12v20.4l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5Z" fill="none" stroke="#2f6e8e" stroke-width="1.9" stroke-linejoin="round"/><path d="M11 9h6M11 13h6M11 17h4" stroke="#2f6e8e" stroke-width="1.8" stroke-linecap="round"/></svg></span>`;
 }
 function hrefFor(path) {
   return merchant ? path : `${share}${path}`;
@@ -259,6 +259,7 @@ function render(d, forceStructure = false) {
     d.unmatched,
     d.source === 'online',
     composerDisabled,
+    checking,
     d.merchant,
     d.demo,
     d.receiver,
@@ -561,6 +562,8 @@ function degraded(view) {
 async function performLoad(force, manual) {
   const response = await fetch(query(force), { credentials: 'omit', signal: requestSignal(manual) });
   if (response.status === 404) {
+    checking = false;
+    manualBefore = undefined;
     data = null;
     renderNotFound();
     return;
