@@ -1,0 +1,29 @@
+# Matchline | Stellar Hacks: Full Orbit
+
+Two clients owe the same amount. Which invoice just cleared? Matchline gives each bill its own Stellar destination and shows what is still owed, without asking the payer to enter a memo.
+
+## One-minute walkthrough
+
+With Node 24 LTS and npm, run `npm ci --ignore-scripts` then `npm start`. The links below point to your local machine, not a hosted service. This is a replay of recorded testnet payments, not a new payment.
+
+1. **0-10s:** Open the [signed-out demo](http://127.0.0.1:4176/demo). A and B each request 5 test XLM.
+2. **10-30s:** Compare A's invoice address with B's. Open B's receipt. Only B is paid in full.
+3. **30-45s:** Expand Technical details. Match the decoded invoice ID to [B's captured transfer](evidence/receipt.json), then follow the explorer link.
+4. **45-55s:** Inspect [C's receipt](evidence/receipt-c.json). It received 3 of 5 test XLM; 2 remain outstanding.
+5. **55-60s:** Reload [the workbench](http://127.0.0.1:4175/) and check all three totals. [Restart and replay evidence](evidence/reconciliation-bc.json) shows each event counted once.
+
+## Why Stellar
+
+CAP-84 lets many W-addresses share one receiver contract. The native Stellar Asset Contract credits that receiver and emits the destination's 64-bit ID as `to_muxed_id`. Matchline allocates by that ID after checking the network, asset, payer, receiver, invoice boundary, amount and transaction status. SQLite commits transfers and checkpoints together.
+
+- **Receiver:** [`CBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG76KN`](https://stellar.expert/explorer/testnet/contract/CBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG76KN)
+- **Invoice B — paid in full:** ledger `6248356`, event `0026836484673892352-0000000000`, transaction [`97003ae9a5995b214b7ccfa0aa0dea2b201b436fc2b6acdfdd271b9b3fc6b472`](https://stellar.expert/explorer/testnet/tx/97003ae9a5995b214b7ccfa0aa0dea2b201b436fc2b6acdfdd271b9b3fc6b472)
+- **Invoice C — 3 of 5 test XLM:** ledger `6252161`, event `0026852827024388096-0000000000`, transaction [`0e3d3fb59245e8b5f071c4355ac400773461cd223bf176649b58066f39639a22`](https://stellar.expert/explorer/testnet/tx/0e3d3fb59245e8b5f071c4355ac400773461cd223bf176649b58066f39639a22)
+
+`npm run verify:receipts` compares both saved receipts with live testnet RPC while the network retains the history. `npm run verify:receipts -- --offline` checks the retained event data only and cannot independently prove network finality. See the [README](README.md#recorded-testnet-proof) for the full evidence list.
+
+## Scope and disclosure
+
+- Target users are freelancers and small agencies. Demand is a hypothesis; no customer interviews or adoption claims are implied.
+- One merchant, one supported Stellar CLI payer, native XLM only. Testnet only. Test XLM sent here cannot be withdrawn. The browser inspects and checks payments; it does not sign them.
+- AI assistance was used for implementation, tests and documentation. No runtime AI determines payment status. Original SVG art; [dependency and font credits](README.md#credits).

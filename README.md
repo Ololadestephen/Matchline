@@ -2,6 +2,8 @@
 
 Two invoices, one Stellar testnet receiver. Each asks for 5 test XLM. The native Stellar Asset Contract (SAC) credits the same C-address, but [CAP-84](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md) carries each W-address's u64 ID into the transfer event. There is no memo.
 
+**Review in one minute:** [Judge walkthrough](SUBMISSION.md) · [MIT license](LICENSE). No wallet, sign-in or payment is needed to inspect the recorded demo.
+
 > **Testnet only. Test XLM sent here cannot be withdrawn.**
 >
 > The receiver only returns its own address. There is no admin, withdrawal or upgrade method. Real settlement would require a new, audited receiver with merchant authorization and a controlled destination.
@@ -14,6 +16,8 @@ Use Node 22.18+ (Node 24 LTS recommended) and npm. From the repository root:
 npm ci --ignore-scripts
 npm start
 ```
+
+No environment file is required. [Optional port example](.env.example). Run `npm run check` for offline checks after installation. Use `npm run verify:receipts` to compare both saved receipts with live testnet RPC while history is retained. If history expires, use `npm run verify:receipts -- --offline` to check the retained event data only; this cannot independently prove network finality.
 
 - [Merchant workbench](http://127.0.0.1:4175/) — open A, B or C, inspect receipts, or create an invoice with a unique fictitious label and a positive amount (up to seven decimal places). Creation waits for a successful sync and uses its ledger as the payment boundary.
 - [Signed-out demo](http://127.0.0.1:4176/demo) · [Receipts](http://127.0.0.1:4176/receipts) · [Landing page](http://127.0.0.1:4176/welcome). Open B's receipt, expand Technical details, and compare C's remaining amount. The demo lists only the example invoices.
