@@ -23,6 +23,16 @@ Historical capture, not a live balance. Only the Stellar CLI payer path is teste
 - **Upload transaction:** [`bb3a74fb2b75deb98a1ddc558b9ce9305fb823b58af85536e9c93bfd7110eb2d`](https://stellar.expert/explorer/testnet/tx/bb3a74fb2b75deb98a1ddc558b9ce9305fb823b58af85536e9c93bfd7110eb2d)
 - **Deployed WASM SHA-256:** `318d3b34c3d2897a1eec9b9f26151f4f2be85ae0c3ad6fe0e484fa13fee1d927`
 
+### Partial payment and replay
+
+A third invoice used the same receiver and payer. The [payment to C](https://stellar.expert/explorer/testnet/tx/0e3d3fb59245e8b5f071c4355ac400773461cd223bf176649b58066f39639a22) transferred 3 test XLM without a memo. RPC reported `SUCCESS` in ledger `6252161`. [C's receipt](evidence/receipt-c.json) records event `0026852827024388096-0000000000` and decoded `to_muxed_id` `2351692011567668841`.
+
+| Invoice | Due (test XLM) | Received | Outstanding | After restart and replay |
+| --- | ---: | ---: | ---: | --- |
+| A | 5 | 0 | 5 | Awaiting |
+| B | 5 | 5 | 0 | Paid |
+| C | 5 | 3 | 2 | Partial |
+
 ## Read-only check
 
 Use Node 22.18+ (Node 24 LTS recommended; tested 25.7.0) and npm. Reconciliation uses Node's built-in SQLite module and native TypeScript type stripping, with no native database package or transpile step. From the repo root:
@@ -54,7 +64,9 @@ npm run reconcile -- sync
 
 `sync` creates or updates an ignored `matchline.sqlite` using [A and B](evidence/invoices.json) and [C and its testnet anchor](evidence/invoice-c.json). It reads new ledgers with a two-ledger overlap. `status` reads a saved snapshot without contacting RPC or creating a database. `replay` queries from the original invoice boundary and re-applies events to the same database, not a cleared copy. Use `npm run --silent reconcile -- status` for JSON without npm's banner.
 
-[Historical restart and replay capture](evidence/reconciliation.json): through ledger 6252094 the same B event was stored once, A and C received 0, B received 5 test XLM. C was created after B and has **not** received a live partial payment at this capture. The offline tests use separate databases to exercise 3 of 5, then the remaining 2 exactly once, then an overpayment. No test fixtures are imported by the live scanner.
+The [first capture](evidence/reconciliation.json) predates C's payment. The [two-payment capture](evidence/reconciliation-bc.json) records the five commands above in separate Node processes against the same database. Full replay found both events through ledger `6252168`, and the next incremental scan through `6252169` found no new transfers. Each event was counted once. The one-payment verifier above checks only B's original window; use `replay` to check both payments while RPC retains them.
+
+Only the offline tests apply C's remaining 2 test XLM and then an overpayment. They use isolated databases. The live scanner never imports test fixtures or saved receipts as payments.
 
 - Each scan pins a testnet ledger hash, pages through at most 10,000 ledgers per window and checks the checkpoint history. Protocol 30 cursor requests omit ledger bounds; the scanner enforces its cutoff locally.
 - The native SAC must emit a transfer to the shared receiver from the supported payer after invoice creation. The XDR must contain a positive i128 amount and a known u64 `to_muxed_id`. Matching uses IDs, not amounts. `getTransaction` must confirm `SUCCESS` for the event hash and ledger; no legacy success flag is required.

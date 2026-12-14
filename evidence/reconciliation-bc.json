@@ -1,0 +1,184 @@
+{
+  "notice": "Historical Stellar testnet evidence after the partial payment to C. Each command ran in a separate Node process against the same SQLite database. Test XLM sent here cannot be withdrawn.",
+  "endpoint": "https://soroban-testnet.stellar.org",
+  "invoices": [
+    {
+      "label": "A",
+      "id": "26690466429213436",
+      "destination": "WBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG6AC62LLHUZY27TG4U",
+      "afterLedger": 6248352,
+      "dueStroops": "50000000",
+      "receivedStroops": "0",
+      "status": "Awaiting",
+      "outstandingStroops": "50000000",
+      "overpaidStroops": "0"
+    },
+    {
+      "label": "B",
+      "id": "1471141791463638174",
+      "destination": "WBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG6FDKROVDM3AETZBXG",
+      "afterLedger": 6248352,
+      "dueStroops": "50000000",
+      "receivedStroops": "50000000",
+      "status": "Paid",
+      "outstandingStroops": "0",
+      "overpaidStroops": "0"
+    },
+    {
+      "label": "C",
+      "id": "2351692011567668841",
+      "destination": "WBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG6IFC4NWLVHK6NHEUW",
+      "afterLedger": 6252045,
+      "dueStroops": "50000000",
+      "receivedStroops": "30000000",
+      "status": "Partial",
+      "outstandingStroops": "20000000",
+      "overpaidStroops": "0"
+    }
+  ],
+  "events": [
+    {
+      "id": "0026836484673892352-0000000000",
+      "ledger": 6248356,
+      "txHash": "97003ae9a5995b214b7ccfa0aa0dea2b201b436fc2b6acdfdd271b9b3fc6b472",
+      "invoiceId": "1471141791463638174",
+      "amount": "50000000",
+      "reason": null
+    },
+    {
+      "id": "0026852827024388096-0000000000",
+      "ledger": 6252161,
+      "txHash": "0e3d3fb59245e8b5f071c4355ac400773461cd223bf176649b58066f39639a22",
+      "invoiceId": "2351692011567668841",
+      "amount": "30000000",
+      "reason": null
+    }
+  ],
+  "runs": [
+    {
+      "command": "sync",
+      "state": "synced",
+      "scan": {
+        "startLedger": 6252155,
+        "throughLedger": 6252167,
+        "eventsSeen": 1
+      },
+      "checkpoint": {
+        "ledger": 6252167,
+        "hash": "1a48f6c6530fb0277122e30e30242ae228aef32f2a2781de0ca3dbfd2dc01381",
+        "cursor": "0026852857089097727-4294967295",
+        "lastSuccess": "2026-12-14T21:41:35.909Z",
+        "retries": 0,
+        "error": null,
+        "revision": 8
+      },
+      "eventIds": [
+        "0026836484673892352-0000000000",
+        "0026852827024388096-0000000000"
+      ],
+      "receivedStroops": {
+        "A": "0",
+        "B": "50000000",
+        "C": "30000000"
+      }
+    },
+    {
+      "command": "status",
+      "state": "saved",
+      "checkpoint": {
+        "ledger": 6252167,
+        "hash": "1a48f6c6530fb0277122e30e30242ae228aef32f2a2781de0ca3dbfd2dc01381",
+        "cursor": "0026852857089097727-4294967295",
+        "lastSuccess": "2026-12-14T21:41:35.909Z",
+        "retries": 0,
+        "error": null,
+        "revision": 8
+      },
+      "eventIds": [
+        "0026836484673892352-0000000000",
+        "0026852827024388096-0000000000"
+      ],
+      "receivedStroops": {
+        "A": "0",
+        "B": "50000000",
+        "C": "30000000"
+      }
+    },
+    {
+      "command": "replay",
+      "state": "synced",
+      "scan": {
+        "startLedger": 6248353,
+        "throughLedger": 6252168,
+        "eventsSeen": 2
+      },
+      "checkpoint": {
+        "ledger": 6252168,
+        "hash": "0a594dfcefe33b8199d72dc8fe8a794ba725b69f043d6fd29635afbb93875299",
+        "cursor": "0026852861384065023-4294967295",
+        "lastSuccess": "2026-12-14T21:41:39.909Z",
+        "retries": 0,
+        "error": null,
+        "revision": 9
+      },
+      "eventIds": [
+        "0026836484673892352-0000000000",
+        "0026852827024388096-0000000000"
+      ],
+      "receivedStroops": {
+        "A": "0",
+        "B": "50000000",
+        "C": "30000000"
+      }
+    },
+    {
+      "command": "status",
+      "state": "saved",
+      "checkpoint": {
+        "ledger": 6252168,
+        "hash": "0a594dfcefe33b8199d72dc8fe8a794ba725b69f043d6fd29635afbb93875299",
+        "cursor": "0026852861384065023-4294967295",
+        "lastSuccess": "2026-12-14T21:41:39.909Z",
+        "retries": 0,
+        "error": null,
+        "revision": 9
+      },
+      "eventIds": [
+        "0026836484673892352-0000000000",
+        "0026852827024388096-0000000000"
+      ],
+      "receivedStroops": {
+        "A": "0",
+        "B": "50000000",
+        "C": "30000000"
+      }
+    },
+    {
+      "command": "sync",
+      "state": "synced",
+      "scan": {
+        "startLedger": 6252167,
+        "throughLedger": 6252169,
+        "eventsSeen": 0
+      },
+      "checkpoint": {
+        "ledger": 6252169,
+        "hash": "3e299605d2ff747635117ded7c1ccebb47ea66c8b422c854aebab2ea3160fad7",
+        "cursor": "0026852865679032319-4294967295",
+        "lastSuccess": "2026-12-14T21:41:44.765Z",
+        "retries": 0,
+        "error": null,
+        "revision": 10
+      },
+      "eventIds": [
+        "0026836484673892352-0000000000",
+        "0026852827024388096-0000000000"
+      ],
+      "receivedStroops": {
+        "A": "0",
+        "B": "50000000",
+        "C": "30000000"
+      }
+    }
+  ]
+}
