@@ -8,7 +8,7 @@ Two invoices, one Stellar testnet receiver. Each asks for 5 test XLM. The native
 
 ## Recorded testnet proof
 
-Historical capture, not a live balance. Only the Stellar CLI payer path is tested. No browser wallet, continuous syncing or replay database yet.
+Historical capture, not a live balance. Only the Stellar CLI payer path is tested. SQLite reconciliation runs on demand; there is no browser wallet or background poller.
 
 - **Receiver:** [`CBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG76KN`](https://stellar.expert/explorer/testnet/contract/CBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG76KN)
 - **Proof/event time:** `2026-12-14T16:23:53Z`
@@ -25,12 +25,13 @@ Historical capture, not a live balance. Only the Stellar CLI payer path is teste
 
 ## Read-only check
 
-Use Node 22.12+ (tested 25.7.0) and npm. From the repo root:
+Use Node 22.18+ (Node 24 LTS recommended; tested 25.7.0) and npm. Reconciliation uses Node's built-in SQLite module and native TypeScript type stripping, with no native database package or transpile step. From the repo root:
 
 > **Read-only commands:** these install locked npm dependencies, run offline tests, and make read-only testnet RPC queries. They do not sign, fund, deploy, or send a transaction.
 
 ```bash
 npm ci --ignore-scripts
+npm run typecheck
 npm test
 node verify.mjs evidence/invoices.json 97003ae9a5995b214b7ccfa0aa0dea2b201b436fc2b6acdfdd271b9b3fc6b472
 ```
@@ -38,6 +39,35 @@ node verify.mjs evidence/invoices.json 97003ae9a5995b214b7ccfa0aa0dea2b201b436fc
 The verifier checks the test network, `SUCCESS`, transaction hash and exact W destination in the envelope, then queries `getEvents` for native transfers to the receiver from the first ledger after seeding through the payment ledger inclusive. It requires exactly one event, matches the base recipient and allocates by `to_muxed_id`. It rejects ambiguity and windows over 10,000 ledgers.
 
 RPC retention is limited (about seven days at capture); a reset or expiry can prevent live lookup. The saved receipt retains event XDR, not signed transactions. Tests use offline fixtures, not additional payments.
+
+## Reconcile invoices
+
+These commands run in separate processes. They never sign or submit transactions. Run the npm install step above first.
+
+```bash
+npm run reconcile -- sync
+npm run reconcile -- status
+npm run reconcile -- replay
+npm run reconcile -- status
+npm run reconcile -- sync
+```
+
+`sync` creates or updates an ignored `matchline.sqlite` using [A and B](evidence/invoices.json) and [C and its testnet anchor](evidence/invoice-c.json). It reads new ledgers with a two-ledger overlap. `status` reads a saved snapshot without contacting RPC or creating a database. `replay` queries from the original invoice boundary and re-applies events to the same database, not a cleared copy. Use `npm run --silent reconcile -- status` for JSON without npm's banner.
+
+[Historical restart and replay capture](evidence/reconciliation.json): through ledger 6252094 the same B event was stored once, A and C received 0, B received 5 test XLM. C was created after B and has **not** received a live partial payment at this capture. The offline tests use separate databases to exercise 3 of 5, then the remaining 2 exactly once, then an overpayment. No test fixtures are imported by the live scanner.
+
+- Each scan pins a testnet ledger hash, pages through at most 10,000 ledgers per window and checks the checkpoint history. Protocol 30 cursor requests omit ledger bounds; the scanner enforces its cutoff locally.
+- The native SAC must emit a transfer to the shared receiver from the supported payer after invoice creation. The XDR must contain a positive i128 amount and a known u64 `to_muxed_id`. Matching uses IDs, not amounts. `getTransaction` must confirm `SUCCESS` for the event hash and ledger; no legacy success flag is required.
+- Events are keyed by network and event ID, not transaction hash. The raw event, allocation or rejection reason, invoice totals and checkpoint are committed together. Amounts are decimal stroop strings (10,000,000 per XLM). Totals determine Awaiting, Partial, Paid or Overpaid; review any excess separately.
+- A failed scan exits nonzero. Check `state`, `checkpoint.error`, `retries`, `ledger` and `lastSuccess`. Missing confirmations, RPC failures or history gaps keep the last valid totals and checkpoint position. Retry `sync` when RPC recovers; `saved` is not a claim of current network state.
+- A full replay can expire even if incremental sync still works. If the checkpoint itself is outside retention or the chain reset, keep the old DB and receipt as historical evidence. Do not move the checkpoint by hand. Use the separately authorized fresh testnet procedure below with fresh IDs and a new database. After its payment, reconcile that pair without importing the demo C:
+
+```bash
+npm run reconcile -- sync .local/demo/run.sqlite .local/demo/pair.json
+npm run reconcile -- replay .local/demo/run.sqlite .local/demo/pair.json
+```
+
+To include an independently prepared C, pass its JSON file (same shape as [`evidence/invoice-c.json`](evidence/invoice-c.json)) after the pair file on both commands, starting with a fresh database. Reuse the same files on retries.
 
 ## Build
 
@@ -90,6 +120,8 @@ node verify.mjs .local/demo/pair.json '<PAYMENT_HASH>' .local/demo/receipt.json
 
 - [Stellar Rust Soroban SDK 30.0.0](https://github.com/stellar/rs-soroban-sdk), Apache-2.0 license.
 - [Stellar JS SDK 17.5.0](https://github.com/stellar/js-stellar-sdk), Apache-2.0 license.
+- [TypeScript compiler](https://github.com/microsoft/TypeScript), Apache-2.0 license.
+- [`@types/node`](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node), MIT license.
 - [CAP-84: Muxed Contract Addresses](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md).
 
 No reused application code or assets.
