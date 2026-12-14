@@ -6,11 +6,14 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "test": "node --test *.test.mjs reconciliation/*.test.ts",
+    "test": "node --test *.test.mjs reconciliation/*.test.ts web/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "reconcile": "node reconciliation/cli.ts"
+    "reconcile": "node reconciliation/cli.ts",
+    "start": "node web/start.ts"
   },
   "dependencies": {
+    "@fontsource-variable/afacad-flux": "5.3.1",
+    "@fontsource/ibm-plex-sans": "5.3.1",
     "@stellar/stellar-sdk": "17.5.0"
   },
   "devDependencies": {

@@ -16,6 +16,7 @@ export type End = { ledger: number; hash: string; cursor: string };
 export type EventRecord = {
   id: string;
   ledger: number;
+  ledgerClosedAt: string;
   txHash: string;
   invoiceId: string | null;
   amount: string | null;
@@ -72,6 +73,7 @@ function eventFrom(row: SqlRow): EventRecord {
   return {
     id: requiredString(row.id, 'id'),
     ledger: requiredInteger(row.ledger, 'ledger'),
+    ledgerClosedAt: requiredString(row.ledgerClosedAt, 'ledgerClosedAt'),
     txHash: requiredString(row.txHash, 'txHash'),
     invoiceId: optionalString(row.invoiceId, 'invoiceId'),
     amount: optionalString(row.amount, 'amount'),
@@ -85,7 +87,7 @@ function readPoint(db: DatabaseSync): Point {
 
 function readRows(db: DatabaseSync): Row[] {
   return db
-    .prepare('SELECT * FROM invoices ORDER BY label')
+    .prepare('SELECT * FROM invoices ORDER BY rowid')
     .all()
     .map(row => invoiceFrom(row));
 }
@@ -95,7 +97,7 @@ function snapshotRows(db: DatabaseSync): Snapshot {
     checkpoint: readPoint(db),
     invoices: readRows(db).map(balance),
     events: db
-      .prepare('SELECT id,ledger,txHash,invoiceId,amount,reason FROM events ORDER BY ledger,id')
+      .prepare("SELECT id,ledger,json_extract(raw,'$.ledgerClosedAt') AS ledgerClosedAt,txHash,invoiceId,amount,reason FROM events ORDER BY ledger,id")
       .all()
       .map(row => eventFrom(row)),
   };
@@ -220,6 +222,33 @@ CREATE TABLE IF NOT EXISTS events (
     this.db
       .prepare('UPDATE checkpoint SET error=?,retries=retries+1,revision=revision+1 WHERE revision=?')
       .run(error, revision);
+  }
+
+  createInvoice(label: string, stroops: bigint, revision: number) {
+    return this.atomic(() => {
+      const point = this.point();
+      assert.ok(point.revision === revision && point.hash && !point.error, 'Refresh required');
+      assert.ok(
+        label === label.trim() && label.length > 0 && label.length <= 48 && !/[\u0000-\u001f\u007f]/.test(label),
+        'Invalid label',
+      );
+      assert.ok(stroops > 0n && stroops <= 9223372036854775807n, 'Invalid amount');
+      if (this.db.prepare('SELECT 1 FROM invoices WHERE label=? COLLATE NOCASE').get(label)) {
+        throw new Error('Label already exists');
+      }
+      const row = {
+        ...invoice(this.pair.receiver),
+        label,
+        dueStroops: stroops.toString(),
+        afterLedger: point.ledger,
+        receivedStroops: '0',
+      };
+      this.db
+        .prepare('INSERT INTO invoices(label,id,destination,afterLedger,dueStroops) VALUES(?,?,?,?,?)')
+        .run(row.label, row.id, row.destination, row.afterLedger, row.dueStroops);
+      this.db.exec('UPDATE checkpoint SET revision=revision+1');
+      return balance(row);
+    });
   }
 
   commit(revision: number, end: End, checked: Checked[]) {
