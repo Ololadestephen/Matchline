@@ -1,0 +1,16 @@
+/PLAN.md
+/AGENTS.md
+/DESIGN.md
+/KICKOFF.md
+/.local/
+.stellar/
+.soroban/
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.db*
+.desloppify/
+node_modules/
+target/
+.DS_Store
