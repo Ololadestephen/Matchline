@@ -11,7 +11,7 @@ const [file = 'matchline.sqlite', pairFile] = process.argv.slice(2);
 const pair: Pair = pairFile ? JSON.parse(readFileSync(pairFile, 'utf8')) : demoPair;
 const store = new Store(file, pair, pairFile ? undefined : demoC.C);
 const service = new Service(store, !pairFile, { initialAnchor: pairFile ? undefined : demoC.anchor });
-const port = Number(process.env.PORT ?? 4173);
+const port = Number(process.env.PORT ?? 4175);
 assert.ok(Number.isInteger(port) && port > 0 && port < 65535);
 const publicOrigin = `http://127.0.0.1:${port + 1}`;
 for (const role of ['merchant', 'public'] as const) {
