@@ -1,0 +1,64 @@
+{
+  "endpoint": "https://soroban-testnet.stellar.org",
+  "startLedger": 6248353,
+  "endLedger": 6248357,
+  "notice": "Historical Stellar testnet evidence. Test XLM sent here cannot be withdrawn.",
+  "invoices": {
+    "network": "Test SDF Network ; September 2015",
+    "assetContract": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "receiver": "CBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG76KN",
+    "payer": "GDTV5RO26S3SRH6Z4A7NXXCWUYV2JDYCSNANNRABKKPTH3GM4NKD6RMA",
+    "afterLedger": 6248352,
+    "A": {
+      "id": "26690466429213436",
+      "destination": "WBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG6AC62LLHUZY27TG4U",
+      "dueStroops": "50000000"
+    },
+    "B": {
+      "id": "1471141791463638174",
+      "destination": "WBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG6FDKROVDM3AETZBXG",
+      "dueStroops": "50000000"
+    }
+  },
+  "transaction": {
+    "hash": "97003ae9a5995b214b7ccfa0aa0dea2b201b436fc2b6acdfdd271b9b3fc6b472",
+    "status": "SUCCESS",
+    "ledger": 6248356,
+    "memo": "none"
+  },
+  "event": {
+    "type": "contract",
+    "ledger": 6248356,
+    "ledgerClosedAt": "2026-12-14T16:23:53Z",
+    "contractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "id": "0026836484673892352-0000000000",
+    "operationIndex": 0,
+    "transactionIndex": 31,
+    "txHash": "97003ae9a5995b214b7ccfa0aa0dea2b201b436fc2b6acdfdd271b9b3fc6b472",
+    "topic": [
+      "AAAADwAAAAh0cmFuc2Zlcg==",
+      "AAAAEgAAAAAAAAAA517F2vS3KJ/Z4D7b3FamK6SPApNA1sQBUp8z7MzjVD8=",
+      "AAAAEgAAAAFs+jnH/HNm371K096ABHDfBeTRfVmrrbLi7GOzCv/Kbw==",
+      "AAAADgAAAAZuYXRpdmUAAA=="
+    ],
+    "value": "AAAAEQAAAAEAAAACAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAC+vCAAAAADwAAAAt0b19tdXhlZF9pZAAAAAAFFGqLqjZsBJ4="
+  },
+  "decoded": {
+    "kind": "transfer",
+    "from": "GDTV5RO26S3SRH6Z4A7NXXCWUYV2JDYCSNANNRABKKPTH3GM4NKD6RMA",
+    "to": "CBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG76KN",
+    "asset": "native",
+    "amountStroops": "50000000",
+    "to_muxed_id": "1471141791463638174"
+  },
+  "A": {
+    "status": "Awaiting",
+    "receivedStroops": "0",
+    "outstandingStroops": "50000000"
+  },
+  "B": {
+    "status": "Paid",
+    "receivedStroops": "50000000",
+    "outstandingStroops": "0"
+  }
+}
