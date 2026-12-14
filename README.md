@@ -6,9 +6,30 @@ Two invoices, one Stellar testnet receiver. Each asks for 5 test XLM. The native
 >
 > The receiver only returns its own address. There is no admin, withdrawal or upgrade method. Real settlement would require a new, audited receiver with merchant authorization and a controlled destination.
 
+## Run the workbench
+
+Use Node 22.18+ (Node 24 LTS recommended) and npm. From the repository root:
+
+```bash
+npm ci --ignore-scripts
+npm start
+```
+
+- [Merchant workbench](http://127.0.0.1:4175/) — open A, B or C, inspect receipts, or create an invoice with a unique fictitious label and a positive amount (up to seven decimal places). Creation waits for a successful sync and uses its ledger as the payment boundary.
+- [Signed-out demo](http://127.0.0.1:4176/demo) · [Receipts](http://127.0.0.1:4176/receipts) · [Landing page](http://127.0.0.1:4176/welcome). Open B's receipt, expand Technical details, and compare C's remaining amount. The demo lists only the example invoices.
+- Copy a checkout link and open it in a separate browser profile on this computer. `/pay/:id` and `/receipt/:id` request just that invoice. Links include an opaque invoice ID, not a credential. Anyone with the link can see the label. Don't enter private data.
+
+Both listeners are loopback-only. The merchant listener is unauthenticated and intended for a trusted local machine, not hosting. The second port offers no merchant writes. Override the base port with `PORT=4200 npm start`; the read-only listener uses the next port. The default database is `matchline.sqlite`, shared with the CLI. The app checks roughly every 25 seconds while visible, indicates stale results and falls back to labeled historical evidence if a fresh demo database cannot sync. Archived receipts never create credits in SQLite.
+
+### Supported payer
+
+The browser checks the ledger but never signs or submits transactions. The Varial/Freighter availability check found no signer in the isolated Chrome session; browser payment was not verified. Only the Stellar CLI path used for B and C is supported. A fresh clone can inspect receipts but does not include the recorded payer's private identity. Other accounts can transfer funds to the contract but their transfers do not count toward these invoices.
+
+For an independent testnet run, use the separately authorized fresh receiver and disposable `demo` identity procedure below. After seeding the pair, run `npm start -- .local/demo/run.sqlite .local/demo/pair.json` in a second terminal instead of starting the built-in demo. Custom pairs use the `demo` alias in `.local/demo`; the built-in run uses `matchline-m1` in `.local/testnet`. Never share either directory. **Copy simulation** prepares a `--send=no` command for the exact outstanding amount. Compare the payer, receiver, invoice ID and amount before any separately approved send. Use only one payment path; don't also pay from the repeat instructions. If submission is uncertain, look up the original hash before retrying. Cancel checking stops the browser request, not a submitted transaction.
+
 ## Recorded testnet proof
 
-Historical capture, not a live balance. Only the Stellar CLI payer path is tested. SQLite reconciliation runs on demand; there is no browser wallet or background poller.
+Historical capture, not a live balance. Only the Stellar CLI payer path is tested. The CLI syncs on demand. The web app also checks while a page is visible.
 
 - **Receiver:** [`CBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG76KN`](https://stellar.expert/explorer/testnet/contract/CBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG76KN)
 - **Proof/event time:** `2026-12-14T16:23:53Z`
@@ -135,5 +156,7 @@ node verify.mjs .local/demo/pair.json '<PAYMENT_HASH>' .local/demo/receipt.json
 - [TypeScript compiler](https://github.com/microsoft/TypeScript), Apache-2.0 license.
 - [`@types/node`](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node), MIT license.
 - [CAP-84: Muxed Contract Addresses](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md).
+- [Afacad Flux](https://github.com/Dicotype/Afacad) by the Afacad Project Authors, SIL OFL 1.1, via Fontsource 5.3.1. License: `node_modules/@fontsource-variable/afacad-flux/LICENSE`.
+- [IBM Plex Sans](https://github.com/IBM/plex) by IBM, SIL OFL 1.1, via Fontsource 5.3.1. License: `node_modules/@fontsource/ibm-plex-sans/LICENSE`.
 
-No reused application code or assets.
+Artwork is original SVG. Meter informed the visual direction; no application code or remote assets were copied. Isolated local QA tools Playwright Core 1.66.0 (Apache 2.0) and Prettier 3.10.3 (MIT) are not app dependencies.
