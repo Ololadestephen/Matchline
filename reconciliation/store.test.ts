@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import test from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { Address, Networks, StrKey, nativeToScVal } from '@stellar/stellar-sdk';
 import receiptJson from '../evidence/receipt.json' with { type: 'json' };
 import { invoice } from '../invoices.mjs';
@@ -84,6 +86,16 @@ test('persists idempotent allocations across restart, exact payment, and overpay
   assert.equal(row(snapshot, 'C').receivedStroops, '30000000');
   assert.equal(row(snapshot, 'C').outstandingStroops, '20000000');
   store.close();
+
+  const output = JSON.parse(
+    execFileSync(process.execPath, [fileURLToPath(new URL('./cli.ts', import.meta.url)), 'status', file], {
+      encoding: 'utf8',
+    }),
+  );
+  assert.equal(output.state, 'saved');
+  assert.deepEqual(output.invoices, snapshot.invoices);
+  assert.deepEqual(output.events, snapshot.events);
+  assert.deepEqual(output.checkpoint, snapshot.checkpoint);
 
   store = new Store(file, pair, fixtureC);
   const restarted = store.snapshot();

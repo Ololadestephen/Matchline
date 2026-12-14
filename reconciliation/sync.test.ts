@@ -352,6 +352,19 @@ test('scan failures preserve checkpoint, prior totals, success time, and cursor'
   );
 });
 
+test('a replaced testnet history cannot bootstrap the saved invoices', async () => {
+  const h = makeRead();
+  const store = memoryStore();
+  const before = store.point();
+  await assert.rejects(
+    sync(store, { read: h.read, initialAnchor: { sequence: tip, hash: otherHash } }),
+    /Bootstrap ledger history changed/,
+  );
+  assertCheckpointPreserved(store, before);
+  assert.equal(h.calls.events.length, 0);
+  store.close();
+});
+
 test('splits ranges over 10000 ledgers without skips and aborts if the anchor changes during scan', async () => {
   const harness = makeRead();
   harness.state.events = [];

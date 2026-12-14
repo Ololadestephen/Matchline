@@ -1,0 +1,12 @@
+{
+  "C": {
+    "id": "2351692011567668841",
+    "destination": "WBWPUOOH7RZWNX55JLJ55AAEODPQLZGRPVM2XLNS4LWGHMYK77FG6IFC4NWLVHK6NHEUW",
+    "dueStroops": "50000000",
+    "afterLedger": 6252045
+  },
+  "anchor": {
+    "sequence": 6252045,
+    "hash": "647f1891de7a19615103e09e3dd0a3bd3df1bd1d0eb9da7a4ba034bae5d3153c"
+  }
+}

@@ -6,6 +6,7 @@ import type { Checked, Confirmation, Transfer } from './domain.ts';
 import type { Store } from './store.ts';
 
 export type Read = (method: string, params?: Record<string, unknown>) => Promise<unknown>;
+export type Anchor = { sequence: number; hash: string };
 type Health = { status: string; latestLedger: number; oldestLedger: number };
 type Page = { events: Transfer[]; cursor: string; oldestLedger: number; latestLedger: number };
 
@@ -82,7 +83,10 @@ async function scanWindow(read: Read, receiver: string, start: number, end: numb
   }
 }
 
-export async function sync(store: Store, { replay = false, read = rpc as Read }: { replay?: boolean; read?: Read } = {}) {
+export async function sync(
+  store: Store,
+  { replay = false, read = rpc as Read, initialAnchor }: { replay?: boolean; read?: Read; initialAnchor?: Anchor } = {},
+) {
   const point = store.point();
   try {
     const { oldestLedger, latestLedger: tip } = await testnetHead(read);
@@ -96,6 +100,9 @@ export async function sync(store: Store, { replay = false, read = rpc as Read }:
     if (point.hash) {
       assert.equal(point.cursor, through(point.ledger), 'Invalid checkpoint cursor');
       assert.equal(await ledgerHash(read, point.ledger), point.hash, 'Ledger history changed');
+    } else if (initialAnchor) {
+      assert.ok(initialAnchor.sequence >= start && initialAnchor.sequence <= tip, 'Bootstrap anchor outside scan');
+      assert.equal(await ledgerHash(read, initialAnchor.sequence), initialAnchor.hash, 'Bootstrap ledger history changed');
     }
     const anchor = await ledgerHash(read, tip);
     const checked: Checked[] = [];

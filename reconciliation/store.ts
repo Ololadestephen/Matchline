@@ -79,6 +79,28 @@ function eventFrom(row: SqlRow): EventRecord {
   };
 }
 
+function readPoint(db: DatabaseSync): Point {
+  return pointFrom(db.prepare('SELECT ledger,hash,cursor,lastSuccess,retries,error,revision FROM checkpoint').get());
+}
+
+function readRows(db: DatabaseSync): Row[] {
+  return db
+    .prepare('SELECT * FROM invoices ORDER BY label')
+    .all()
+    .map(row => invoiceFrom(row));
+}
+
+function snapshotRows(db: DatabaseSync): Snapshot {
+  return {
+    checkpoint: readPoint(db),
+    invoices: readRows(db).map(balance),
+    events: db
+      .prepare('SELECT id,ledger,txHash,invoiceId,amount,reason FROM events ORDER BY ledger,id')
+      .all()
+      .map(row => eventFrom(row)),
+  };
+}
+
 export class Store {
   private readonly db: DatabaseSync;
   readonly pair: Pair;
@@ -183,27 +205,15 @@ CREATE TABLE IF NOT EXISTS events (
   }
 
   point(): Point {
-    return pointFrom(
-      this.db.prepare('SELECT ledger,hash,cursor,lastSuccess,retries,error,revision FROM checkpoint').get(),
-    );
+    return readPoint(this.db);
   }
 
   rows(): Row[] {
-    return this.db
-      .prepare('SELECT * FROM invoices ORDER BY label')
-      .all()
-      .map(row => invoiceFrom(row));
+    return readRows(this.db);
   }
 
   snapshot(): Snapshot {
-    return this.atomic(() => ({
-      checkpoint: this.point(),
-      invoices: this.rows().map(balance),
-      events: this.db
-        .prepare('SELECT id,ledger,txHash,invoiceId,amount,reason FROM events ORDER BY ledger,id')
-        .all()
-        .map(row => eventFrom(row)),
-    }));
+    return this.atomic(() => snapshotRows(this.db));
   }
 
   stale(revision: number, error: string) {
@@ -257,5 +267,17 @@ CREATE TABLE IF NOT EXISTS events (
         )
         .run(end.ledger, end.hash, end.cursor, new Date().toISOString());
     });
+  }
+}
+
+export function savedSnapshot(file: string): Snapshot {
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    db.exec('PRAGMA busy_timeout=3000; BEGIN');
+    const snapshot = snapshotRows(db);
+    db.exec('COMMIT');
+    return snapshot;
+  } finally {
+    db.close();
   }
 }

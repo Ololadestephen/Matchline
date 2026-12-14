@@ -7,7 +7,8 @@
   },
   "scripts": {
     "test": "node --test *.test.mjs reconciliation/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "reconcile": "node reconciliation/cli.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0"
