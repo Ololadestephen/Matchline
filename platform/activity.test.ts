@@ -78,6 +78,15 @@ test('upcoming alerts start a week before the due date; drafts and unlinked asse
   assert.equal(unreadIds({ ...upcoming, acknowledged: unreadIds(upcoming), invoices: [{ ...future, dueDate: due(-1) }] }).length, 1);
 });
 
+test('wrong-asset evidence labels the deposit, not the receiver currency', () => {
+  const html = activity({ ...state, invoices: [], unmatched: [{
+    asset: 'USDC', sentAsset: 'XLM', amount: '30000000', reason: 'wrong asset', eventId: 'fixture', ledger: 35,
+  }] }, helpers, 'payments');
+  assert.match(html, /3\.0000000 XLM/);
+  assert.doesNotMatch(html, /3\.0000000 USDC/);
+  assert.match(html, /can only pay out USDC/);
+});
+
 test('payments show separate receipt and payout evidence, not checkout links', () => {
   const { receiver, owner, payment, payout, payer, invoices } = evidence.merchants[0];
   const transfer = (event: typeof payment) => ({

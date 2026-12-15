@@ -293,10 +293,10 @@ async function dualAssetFixture(t: TestContext) {
     const { version } = store.workspace(id).invoices.find(b => b.key === key)!;
     return { key, issue: () => ledger.issue(id, key, version) };
   }
-  function event(asset: AssetCode, from: string, to: string, invoiceId?: string): Transfer {
+  function event(asset: AssetCode, from: string, to: string, invoiceId?: string, amount = due): Transfer {
     const index = state.events.length;
-    const value = invoiceId === undefined ? nativeToScVal(due, { type: 'i128' }) :
-      nativeToScVal({ amount: due, to_muxed_id: BigInt(invoiceId) },
+    const value = invoiceId === undefined ? nativeToScVal(amount, { type: 'i128' }) :
+      nativeToScVal({ amount, to_muxed_id: BigInt(invoiceId) },
         { type: { amount: ['symbol', 'i128'], to_muxed_id: ['symbol', 'u64'] } });
     const receipt = {
       type: 'contract', contractId: assets[asset].contract, ledger: state.tip, ledgerClosedAt: new Date().toISOString(),
@@ -338,6 +338,28 @@ test('offline: USDC requires the bound SAC and an authorized owner trustline at 
   await assert.rejects(bill.issue(), /Draft changed/);
   assert.equal(store.bills(id)[0].issued, null);
   assert.equal(store.merchant(id).revision, 0);
+});
+
+test('offline: repeated partial USDC events count once and excess stays on the addressed invoice', async t => {
+  const { id, ledger, store, state, draft, event } = await dualAssetFixture(t);
+  await ledger.connect(id, usdc);
+  const a = await draft('USDC').issue();
+  const b = await draft('USDC').issue();
+  const current = () => store.checkout(b.token).invoice;
+  state.tip++;
+  const first = event('USDC', account(22), usdc.receiver, current().id!, 30000000n);
+  state.events.push(first);
+  await ledger.refresh(id, 'USDC');
+  assert.equal(current().status, 'Partial');
+  assert.equal(current().outstandingStroops, '20000000');
+  state.tip++;
+  state.events = [];
+  event('USDC', account(23), usdc.receiver, current().id!, 20000001n);
+  await ledger.refresh(id, 'USDC');
+  assert.equal(current().status, 'Overpaid');
+  assert.equal(current().overpaidStroops, '1');
+  assert.equal(current().payments.length, 2);
+  assert.equal(store.checkout(a.token).invoice.outstandingStroops, '50000000');
 });
 
 test('offline: independent checkout scans isolate XLM and USDC payments, exceptions, payouts and stale state', async t => {
