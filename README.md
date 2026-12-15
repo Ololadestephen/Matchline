@@ -27,7 +27,7 @@ npm start
 
 ### Testnet assets
 
-XLM is the only asset with a recorded end-to-end payment and payout. **USDC is experimental.** Its [Circle testnet issuer](https://developers.circle.com/stablecoins/usdc-contract-addresses) is `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, and its testnet Stellar Asset Contract is `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. These are test tokens with no monetary value. Matchline does not convert currencies.
+Both XLM and USDC have recorded end-to-end payments and payouts using Stellar CLI signing. **USDC remains experimental in the app.** Its [Circle testnet issuer](https://developers.circle.com/stablecoins/usdc-contract-addresses) is `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, and its testnet Stellar Asset Contract is `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. These are test tokens with no monetary value. Matchline does not convert currencies.
 
 Use a separate receiver for each asset. The payout owner and payer need authorized USDC trustlines, and fees are still in test XLM. The trustline check is a snapshot, not a reservation of payout capacity. A receiver can only release its bound asset. A transfer of the other supported asset is flagged, never credited, and **may be permanently inaccessible**. Arbitrary other tokens are not monitored.
 
@@ -39,15 +39,16 @@ The process listens on loopback. Checkout URLs are local unless the app runs beh
 
 On December 15, 2026, an independent payer used Stellar CLI signing to pay two of three equal 5 USDC invoices. Each W-address pointed to the [same USDC receiver](https://stellar.expert/explorer/testnet/contract/CASUMMAMPIL4BYZJ7HEGPCRGXXIEWLZINGTZOPSSTQJ4YD4XFBN4LUJX). The names are examples; the transactions are real testnet transfers without memos.
 
-| Confirmed payment | Acme due | Bloom due | Orbit due | Receiver balance |
+| Confirmed transaction | Acme due | Bloom due | Orbit due | Receiver balance |
 | --- | ---: | ---: | ---: | ---: |
 | [Bloom: 5 USDC](https://stellar.expert/explorer/testnet/tx/29a65fd6b7a601c40b752d3357864496279a30e5f893930e1c548a42864a86d9) | 5 | 0 | 5 | 5 |
 | [Orbit: 3 USDC](https://stellar.expert/explorer/testnet/tx/d0136ff100b0a555444c12b33cbd29624a5d47de7a33cebe67ba7fb22688528d) | 5 | 0 | 2 | 8 |
 | [Orbit: 2 USDC](https://stellar.expert/explorer/testnet/tx/ec67dbdb153eb61c0de8aa2cc9b8d0bf93d18c832b2e42e197bac2edd2825622) | 5 | 0 | 0 | 10 |
+| [Merchant collected 10 USDC](https://stellar.expert/explorer/testnet/tx/3b00778f20349f9e6bbb65a71f95420b6d9e5192bb327b3ab28c8ad69ceb56cc) | 5 | 0 | 0 | 0 |
 
-After reopening SQLite, the reconciler scanned the three original events again on a **copy** with its checkpoint moved back. No receipt or balance changed. This run stopped before collection.
+The fixed owner received all 10 test USDC in ledger `6265959`. After reopening SQLite, we replayed all four events on a **copy** with its checkpoint moved back. Matchline retained three receipts and one payout. Acme still owed 5 USDC.
 
-`npm run verify:usdc` checks the [recorded evidence](evidence/usdc-payments.json) against read-only Stellar testnet RPC, including the constructor, transfer destinations and event IDs. After history expires, `npm run verify:usdc -- --offline` checks the saved events and snapshots only. Neither command signs or submits transactions.
+`npm run verify:usdc` checks the [payments](evidence/usdc-payments.json) and [payout](evidence/usdc-payout.json) against read-only Stellar testnet RPC, including the constructor, transfer destinations, event IDs and `settle` return value. After history expires, `npm run verify:usdc -- --offline` checks the saved events and snapshots only. Neither command signs or submits transactions.
 
 ### Browser wallet (experimental)
 

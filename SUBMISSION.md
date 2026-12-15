@@ -26,7 +26,7 @@ CAP-84 lets many W-addresses share one receiver contract. The native Stellar Ass
 
 ## USDC payment proof
 
-In the [separate platform run](README.md#recorded-usdc-payments), three invoices each requested 5 test USDC. Bloom paid in full, Orbit paid 3 then 2, and Acme stayed unpaid. Restart and replay retained exactly three receipts. Run `npm run verify:usdc` for read-only testnet verification or add `-- --offline` to inspect the saved evidence. This capture stops before USDC collection.
+In the [separate platform run](README.md#recorded-usdc-payments), three invoices each requested 5 test USDC. Bloom paid in full, Orbit paid 3 then 2, and Acme stayed unpaid. The merchant [collected 10 test USDC](evidence/usdc-payout.json) without changing any invoice balance. Restart and replay retained exactly three receipts and one payout. Run `npm run verify:usdc` for read-only testnet verification or add `-- --offline` to inspect the saved evidence.
 
 ## Can merchants collect?
 
@@ -47,5 +47,5 @@ This checks the original B and C payments. A [fresh-ID repeat](README.md#repeat-
 ## Scope and disclosure
 
 - Target users are freelancers and small agencies. Demand is a hypothesis; no customer interviews or adoption claims are implied.
-- The original demo uses native test XLM and a non-withdrawable receiver. Separate platform runs cover XLM settlement and USDC invoice matching. All recorded transfers used Stellar CLI signing, not a browser extension.
+- The original demo uses native test XLM and a non-withdrawable receiver. Separate platform runs cover invoice matching and settlement for both XLM and USDC. All recorded transfers used Stellar CLI signing, not a browser extension.
 - AI assistance was used for implementation, tests and documentation. No runtime AI determines payment status. Original SVG art; [dependency and font credits](README.md#credits).

@@ -22,10 +22,10 @@ locally implemented and tested, not deployed or verified with new payments.
 - [x] Run the offline suite and check a pre-upgrade database on a local copy.
 - [x] Check isolated checkout, mobile and desktop, and wallet error paths.
 - [x] Independent testnet USDC payments: exact, partial, final and replay.
-- [ ] Owner-authorized testnet USDC collection to the fixed payout account.
+- [x] Owner-authorized testnet USDC collection to the fixed payout account.
 - [ ] Owner-authorized browser extension signature and confirmation.
 
-Testnet evidence covers XLM payments and payouts, and USDC payments only.
+Testnet evidence covers CLI-signed payments and payouts for both XLM and USDC.
 Keep the private remote and hosted database unchanged until publication
 and deployment are approved separately.
 
@@ -41,8 +41,10 @@ and deployment are approved separately.
   checkout isolation, totals, CSV, PDF, repeat drafts, review persistence and
   stale reminder suppression. Browser wallet tests used an isolated adapter.
 - `npm run verify:usdc` and its `--offline` mode passed for the
-  [USDC payment proof](README.md#recorded-usdc-payments) in `532f236`.
-  The receiver held 10 test USDC at the end of the capture. Acme still owed 5.
+  [USDC payments](README.md#recorded-usdc-payments) in `532f236` and
+  [owner payout](evidence/usdc-payout.json) in `20360b4`. The merchant
+  collected 10 test USDC. Replay retained three receipts and one payout,
+  with Acme still owing 5.
 
 ## Implementation map
 
