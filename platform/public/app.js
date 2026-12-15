@@ -28,6 +28,15 @@ const paths = {
   check: 'm4 12 5 5L20 6',
   refresh: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
   paper: 'M5 3h14v18l-3-2-4 2-4-2-3 2V3zm4 5h6m-6 4h4',
+  moon: 'M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z',
+  sun: 'M17 12a5 5 0 1 0-10 0 5 5 0 1 0 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+  down: 'M12 4v16m-6-6 6 6 6-6',
+  menu: 'M3 7h18M3 12h18M3 17h18',
+  stellar: 'M5 14a8 8 0 0 1 12-9M19 10a8 8 0 0 1-12 9M2 15 22 4M2 20 22 9',
+  chain: 'm10 14 4-4m-6 1-3 3a4 4 0 1 0 5 5l3-3m-2-8 3-3a4 4 0 1 1 5 5l-3 3',
+  external: 'M5 19 19 5M7 5h12v12',
+  time: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+  lock: 'M5 10h14v11H5zm3 0V7a4 4 0 1 1 8 0v3m-4 4v3',
 };
 const icon = key => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
 const back = (route, label) => `<a class="backlink" href="#${route}">${icon('back')}${label}</a>`;
@@ -40,6 +49,8 @@ const avatar = name => `<span class="tile tile-${['a','b','c'][name.codePointAt(
 const empty = (title, text, action = '') => `<div class="empty">${icon('paper')}<strong>${title}</strong><p>${text}</p>${action}</div>`;
 const route = () => location.hash.slice(1).split('/');
 const main = $('#view');
+$('#theme').innerHTML = icon('moon') + icon('sun');
+$('.network').insertAdjacentHTML('afterbegin', icon('stellar'));
 let state, pending = false, messageTimer, refreshing = false;
 const wallet = createWallet({
   api, esc, xlm, toast, reload, render,
@@ -72,25 +83,50 @@ async function api(path, data) {
   return result;
 }
 
+const sections = { how: 'How it works', example: 'Example', faq: 'FAQ' };
+const navigation = Object.entries(sections).map(([id, label]) => `<a href="#${id}">${label}</a>`).join('');
 function landing() {
   return `<section class="landing-hero">
-    <h1>Every payment finds<br>its invoice.</h1>
-    <p class="subhead">Give each invoice its own Stellar address. Even when two clients owe the same amount, see who paid and who still owes you.</p>
-    ${link('signup', `Create a workspace ${icon('arrow')}`)}
-    <p class="caption">Stellar testnet · No real funds</p>
+    <p class="network">${icon('stellar')}Stellar testnet</p>
+    <h1>Know who paid.<br>See who <span>owes you.<svg viewBox="0 0 350 21" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16Q145-5 344 12M48 17Q200 4 302 15"/></svg></span></h1>
+    <p class="subhead">Create invoices, share a private payment link, and track every XLM that comes in. No more matching payments by hand.</p>
+    <div class="actions">${link('signup', `Create a workspace ${icon('arrow')}`)}
+      <a class="btn secondary" href="#example">See an example ${icon('down')}</a></div>
+    <p class="caption">Test XLM only. No real funds.</p>
   </section>
-  <section class="sheet example" aria-label="Recorded testnet example">
-    <div class="spread"><h2>Two invoices. One payment.</h2><span>Recorded testnet example</span></div>
-    <div class="example-bill">${icon('paper')}<strong>INV-0001</strong><span>5 XLM</span>${badge({status:'Awaiting'})}</div>
-    <div class="example-bill">${icon('paper')}<strong>INV-0002</strong><span>5 XLM</span>${badge({status:'Paid'})}</div>
-    <p>The second invoice’s address identified the payment. The first still had 5 XLM outstanding.
-      <a target="_blank" rel="noreferrer" href="https://stellar.expert/explorer/testnet/tx/b13782e64b34d04671044d09d51bee3ed3a54825f61f332b4fd58e8e1ec14817">View the transfer ${icon('arrow')}</a></p>
+  <section class="example sheet" id="example" aria-label="Recorded testnet example">
+    <div class="spread"><h2>Invoices</h2><span class="sample-label">${icon('time')}Recorded testnet example</span></div>
+    <div class="sample-row labels"><span>Client</span><span>Invoice</span><span>Amount</span><span>Status</span></div>
+    ${['Harbor Studio', 'Pine & Co.'].map((name, i) => `<details class="sample">
+      <summary class="sample-row"><strong><span class="stamp">${i ? '<svg viewBox="0 0 28 28"><path d="m13 2-9 13h4l-5 8h20l-5-8h4Z"/></svg>' : '<svg viewBox="0 0 28 28"><path d="M2 19 13 3v16Zm14-13 9 13h-9ZM3 21h22l-4 4H7Z"/></svg>'}</span>${name}</strong>
+        <span>INV-000${i+1}</span><b>5 XLM</b>${badge({status:i ? 'Paid' : 'Awaiting'})}${icon('next')}</summary>
+      <p>${i ? '5 XLM received. The transfer in ledger 6260414 carried invoice ID 10250470455958144631.' :
+        '5 XLM outstanding. No transfer carried this invoice’s ID, 9381128077377884442.'}</p></details>`).join('')}
+    <div class="proof spread"><span>Same amount. Different addresses. Only the second invoice cleared.</span>
+      <a target="_blank" rel="noreferrer" href="https://stellar.expert/explorer/testnet/tx/b13782e64b34d04671044d09d51bee3ed3a54825f61f332b4fd58e8e1ec14817">View transfer ${icon('external')}</a></div>
+    <small>Illustrative client names. Payment recorded on December 15, 2026.</small>
   </section>
-  <section class="faq" aria-label="Getting started">
-    <details><summary>What do I need to get started?</summary><p>Start with a business name and a password. Add a client, itemize the work and save a draft. Connect your own testnet receiver before issuing the invoice.</p></details>
-    <details><summary>How does a client pay?</summary><p>Share the private checkout link. Your client can see the balance and pay in test XLM without a Matchline account. Stellar CLI is verified; the Varial browser wallet flow is experimental.</p></details>
-    <details><summary>Who can collect the payment?</summary><p>Only the owner of your verified receiver can collect its balance. Payments go to the fixed payout account. Test XLM has no monetary value.</p></details>
-  </section>`;
+  <section id="how" class="story">
+    <p class="kicker">How it works</p><h2>From first draft to final receipt.</h2>
+    <ol>${[
+      ['paper', 'Itemize your work', 'Choose a client, add line items in XLM and set a due date. Save the draft until you’re ready.'],
+      ['chain', 'Share one private link', 'Each issued invoice gets its own Stellar address. Your client can open the checkout without an account.'],
+      ['check', 'Watch the balance change', 'Matchline checks the invoice ID on every transfer, even for partial payments. Each receipt links back to Stellar.'],
+    ].map(([symbol, title, text]) => `<li>${icon(symbol)}<h3>${title}</h3><p>${text}</p></li>`).join('')}</ol>
+  </section>
+  <section class="faq" id="faq">
+    <div><p class="kicker">FAQ</p><h2>Before you start</h2></div>
+    <div>
+      <details><summary>Is this for real payments?</summary><p>No. Matchline runs only on Stellar testnet. Test XLM has no monetary value. Use sample client details, not sensitive billing information.</p></details>
+      <details><summary>Do I need a wallet to create invoices?</summary><p>You can add clients and save drafts with a business name, username and password. Before issuing an invoice, connect a receiver tied to your testnet payout account.</p></details>
+      <details><summary>How does a client pay?</summary><p>Send the checkout link privately. Anyone with it can read the invoice. Clients can pay with Stellar CLI or try the experimental Varial browser wallet flow.</p></details>
+      <details><summary>What if two clients owe the same amount?</summary><p>Each invoice has a different address. The transfer carries the invoice ID, so a payment to one address won’t clear the other invoice.</p></details>
+      <details><summary>Who can collect the funds?</summary><p>Only the owner of your receiver can collect its test XLM. The payout account is fixed. Never share a wallet secret with Matchline.</p></details>
+    </div>
+  </section>
+  <section class="closing"><h2>Start with your first invoice.</h2>${link('signup', `Get started ${icon('arrow')}`)}</section>
+  <footer><a class="brand" href="/"><img src="/mark.svg" alt="" width="30" height="30">Matchline</a>
+    ${navigation}<span>Stellar testnet only</span></footer>`;
 }
 
 function accountView(signup) {
@@ -306,13 +342,18 @@ function settlement() {
 function render() {
   const [page, key] = route();
   const merchant = !payment && state?.merchant;
+  const home = !payment && !state && (!page || Object.hasOwn(sections, page));
+  main.removeAttribute('aria-busy');
+  $('nav').setAttribute('aria-label', merchant ? 'Workspace' : 'Main');
+  $('nav').id = 'navigation';
   $('nav').innerHTML = merchant ? ['Invoices','Clients','Receipts','Settlement'].map(label => {
     const active = ({ invoice: 'invoices', edit: 'invoices', new: 'invoices', client: 'clients' })[page] || page || 'invoices';
     return `<a href="#${label.toLowerCase()}" ${active === label.toLowerCase() ? 'aria-current="page"' : ''}>${label}</a>`;
-  }).join('') : '';
-  const home = !payment && !state && !page;
+  }).join('') : home ? navigation : '';
   $('#account').innerHTML = merchant ? '<button class="btn ghost small" data-action="logout">Sign out</button>' :
-    home || (!payment && page === 'signup') ? '<a class="btn ghost small" href="#login">Sign in</a>' : '';
+    home ? `<a href="#login">Sign in</a>${link('signup', 'Get started')}<button type="button" class="icon-btn menu" aria-controls="navigation" aria-expanded="false" aria-label="Menu" data-action="menu">${icon('menu')}</button>` :
+    payment ? '' : page === 'signup' ? '<a class="btn ghost small" href="#login">Sign in</a>' : link('signup', 'Get started');
+  $('nav').classList.remove('open');
   document.body.className = merchant ? 'merchant' : payment ? 'checkout' : home ? 'home' : 'entry';
   if (payment) main.innerHTML = invoiceView(state.invoice);
   else if (home) main.innerHTML = landing();
@@ -329,7 +370,8 @@ function render() {
       updateEditor();
     } else main.innerHTML = invoices();
   }
-  document.title = `${home ? 'Every payment finds its invoice' : $('h1')?.innerText.replaceAll('\n', ' ') || 'Workspace'} · Matchline`;
+  document.title = `${home ? 'Invoices and payment tracking on Stellar testnet' : $('h1')?.innerText.replaceAll('\n', ' ') || 'Workspace'} · Matchline`;
+  if (home && page) document.getElementById(page).scrollIntoView();
 }
 async function reload() {
   state = await api(endpoint);
@@ -401,10 +443,19 @@ document.addEventListener('input', event => {
   if (event.target.closest('.filters')) filter();
 });
 document.addEventListener('click', event => {
+  if (event.target.closest('.skip')) {
+    event.preventDefault();
+    main.focus();
+    return;
+  }
   const button = event.target.closest('button');
   if (!button || (button.form && button.type === 'submit')) return;
   if (button.dataset.wallet) return void run(button, () => wallet.act(button.dataset.wallet));
   const action = button.dataset.action;
+  if (action === 'menu') {
+    button.setAttribute('aria-expanded', String($('nav').classList.toggle('open')));
+    return;
+  }
   if (action === 'add' || action === 'remove') {
     if (action === 'add') {
       if ($('#items').children.length >= 30) return notice('Maximum 30 items.');
@@ -440,9 +491,15 @@ document.addEventListener('click', event => {
 });
 window.addEventListener('hashchange', () => {
   notice();
+  if (document.body.classList.contains('home') && Object.hasOwn(sections, route()[0])) {
+    $('nav').classList.remove('open');
+    $('.menu').setAttribute('aria-expanded', 'false');
+    document.getElementById(route()[0]).scrollIntoView();
+    return;
+  }
   if (!payment && route()[0] !== 'settlement') wallet.reset();
-  if (!payment) render();
   window.scrollTo(0, 0);
+  if (!payment) render();
 });
 
 // Poll server state, not Stellar. Preserve drafts, filters and open disclosures.
@@ -480,6 +537,7 @@ window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); }
 document.addEventListener('visibilitychange', tick);
 setInterval(tick, 15000);
 reload().catch(error => {
+  main.removeAttribute('aria-busy');
   notice(error.message);
   main.innerHTML = '<button class="btn primary" data-action="retry">Retry</button>';
 });

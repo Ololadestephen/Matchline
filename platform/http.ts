@@ -7,12 +7,11 @@ import { Ledger, settlementHash } from './ledger.ts';
 import { Problem, lifetime, requireValue, type Input } from './store.ts';
 
 const files = staticAssets();
-files.set('/app.js', new URL('./public/app.js', import.meta.url));
-files.set('/wallet.js', new URL('./public/wallet.js', import.meta.url));
-files.set('/stellar.js', new URL('./public/stellar.js', import.meta.url));
+for (const file of ['app.js', 'wallet.js', 'stellar.js', 'theme.js', 'workspace.css', 'design.css', 'coast.svg', 'mark.svg', 'share.png']) {
+  files.set(`/${file}`, new URL(`./public/${file}`, import.meta.url));
+}
 files.set('/stellar-sdk.js', new URL('../node_modules/@stellar/stellar-sdk/dist/stellar-sdk.min.js', import.meta.url));
 files.set('/varial.js', new URL('../node_modules/@stellar/varial-sdk/build/index.min.js', import.meta.url));
-files.set('/workspace.css', new URL('./public/workspace.css', import.meta.url));
 const shell = new URL('./public/index.html', import.meta.url);
 
 async function body(req: IncomingMessage): Promise<Input> {
@@ -72,7 +71,7 @@ export function server(ledger: Ledger, external?: string) {
         const file = files.get(path);
         if (file) {
           const type = path.endsWith('.woff2') ? 'font/woff2' : path.endsWith('.svg') ? 'image/svg+xml' :
-            path.endsWith('.js') ? 'text/javascript' : 'text/css';
+            path.endsWith('.js') ? 'text/javascript' : path.endsWith('.png') ? 'image/png' : 'text/css';
           res.setHeader('Content-Type', type);
           res.end(await readFile(file));
           return;

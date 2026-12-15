@@ -3,28 +3,49 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#a5ccdf" />
-    <meta name="description" content="Create invoices and track who still owes you on Stellar testnet. Each invoice gets its own payment address." />
-    <title>Matchline</title>
+    <meta name="theme-color" content="#c5e5fa" />
+    <title>Matchline | Invoices and payment tracking on Stellar testnet</title>
+    <meta name="description" content="Send itemized invoices, share private checkout links and track each payment on Stellar testnet. Built for freelancers and small teams." />
+    <link rel="canonical" href="https://matchline.heclab.xyz/" />
+    <meta property="og:site_name" content="Matchline" />
+    <meta property="og:title" content="Matchline | Know who paid. See who owes you." />
+    <meta property="og:description" content="Track each invoice by its own Stellar testnet address, even when two clients owe the same amount." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://matchline.heclab.xyz/" />
+    <meta property="og:image" content="https://matchline.heclab.xyz/share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Matchline invoicing on Stellar testnet, illustrated with a sailboat and lighthouse." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Matchline | Know who paid. See who owes you." />
+    <meta name="twitter:description" content="Create invoices and track payments on Stellar testnet." />
+    <meta name="twitter:image" content="https://matchline.heclab.xyz/share.png" />
+    <meta name="twitter:image:alt" content="A sailboat approaching the Matchline lighthouse." />
     <link rel="icon" href="/mark.svg" />
     <link rel="preload" href="/afacad.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/style.css" />
+    <link rel="preload" href="/plex-400.woff2" as="font" type="font/woff2" crossorigin />
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/design.css" />
     <link rel="stylesheet" href="/workspace.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
-    <div aria-hidden="true" class="sky"></div>
+    <a href="#view" class="skip">Skip to content</a>
+    <div aria-hidden="true" class="sky"><div class="coast"></div></div>
     <header>
       <div class="bar">
-        <a class="brand" href="/"><img src="/mark.svg" alt="" width="36" height="36" />Matchline</a>
-        <span class="network">Stellar testnet</span>
+        <a class="brand" href="/"><img src="/mark.svg" alt="" width="33" height="33" />Matchline</a>
         <nav aria-label="Workspace"></nav>
-        <div id="account"></div>
+        <div class="utilities">
+          <span class="network">Stellar testnet</span>
+          <button class="icon-btn" type="button" id="theme" aria-label="Dark theme"></button>
+          <div id="account"></div>
+        </div>
       </div>
     </header>
     <main>
       <div id="alert" role="alert"></div>
-      <div id="view" tabindex="-1">Loading Matchline...</div>
+      <div id="view" tabindex="-1" aria-busy="true"><noscript>Enable JavaScript to use Matchline.</noscript></div>
     </main>
     <div role="status" id="toast"></div>
   </body>
