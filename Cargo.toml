@@ -1,3 +1,7 @@
+[workspace]
+members = ["settlement"]
+resolver = "3"
+
 [package]
 name = "matchline-receiver"
 version = "0.1.0"
