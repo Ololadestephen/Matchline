@@ -35,6 +35,20 @@ Upgrading from the XLM-only platform adds fields and tables on the first startup
 
 The process listens on loopback. Checkout URLs are local unless the app runs behind an HTTPS reverse proxy. The [one-host deployment guide](deploy/README.md) covers a single Node process, SQLite on a persistent disk, HTTPS, health checks and recovery. Hosted mode (`APP_ORIGIN` set or `NODE_ENV=production`) requires a bare HTTPS origin and an absolute path to an initialized database. Export [environment variables](.env.example) in the shell. The app does not provision storage or publish anything.
 
+### Recorded USDC payments
+
+On December 15, 2026, an independent payer used Stellar CLI signing to pay two of three equal 5 USDC invoices. Each W-address pointed to the [same USDC receiver](https://stellar.expert/explorer/testnet/contract/CASUMMAMPIL4BYZJ7HEGPCRGXXIEWLZINGTZOPSSTQJ4YD4XFBN4LUJX). The names are examples; the transactions are real testnet transfers without memos.
+
+| Confirmed payment | Acme due | Bloom due | Orbit due | Receiver balance |
+| --- | ---: | ---: | ---: | ---: |
+| [Bloom: 5 USDC](https://stellar.expert/explorer/testnet/tx/29a65fd6b7a601c40b752d3357864496279a30e5f893930e1c548a42864a86d9) | 5 | 0 | 5 | 5 |
+| [Orbit: 3 USDC](https://stellar.expert/explorer/testnet/tx/d0136ff100b0a555444c12b33cbd29624a5d47de7a33cebe67ba7fb22688528d) | 5 | 0 | 2 | 8 |
+| [Orbit: 2 USDC](https://stellar.expert/explorer/testnet/tx/ec67dbdb153eb61c0de8aa2cc9b8d0bf93d18c832b2e42e197bac2edd2825622) | 5 | 0 | 0 | 10 |
+
+After reopening SQLite, the reconciler scanned the three original events again on a **copy** with its checkpoint moved back. No receipt or balance changed. This run stopped before collection.
+
+`npm run verify:usdc` checks the [recorded evidence](evidence/usdc-payments.json) against read-only Stellar testnet RPC, including the constructor, transfer destinations and event IDs. After history expires, `npm run verify:usdc -- --offline` checks the saved events and snapshots only. Neither command signs or submits transactions.
+
 ### Browser wallet (experimental)
 
 Available in the platform (`npm start`), not the historical demo. **The CLI is still the only path verified end to end.** Browser simulations used live testnet RPC and public addresses from the settlement proof. Browser QA used an isolated wallet adapter for account selection and cancellation; no real extension signature or browser submission was tested. Earlier CLI transactions were checked read-only.

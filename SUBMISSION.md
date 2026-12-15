@@ -24,6 +24,10 @@ CAP-84 lets many W-addresses share one receiver contract. The native Stellar Ass
 
 `npm run verify:receipts` compares both saved receipts with live testnet RPC while the network retains the history. `npm run verify:receipts -- --offline` checks the retained event data only and cannot independently prove network finality. See the [README](README.md#recorded-testnet-proof) for the full evidence list.
 
+## USDC payment proof
+
+In the [separate platform run](README.md#recorded-usdc-payments), three invoices each requested 5 test USDC. Bloom paid in full, Orbit paid 3 then 2, and Acme stayed unpaid. Restart and replay retained exactly three receipts. Run `npm run verify:usdc` for read-only testnet verification or add `-- --offline` to inspect the saved evidence. This capture stops before USDC collection.
+
 ## Can merchants collect?
 
 Yes, on the platform's new receivers. In a [separate testnet run](README.md#two-merchant-settlement-check), two independent payers sent 5 test XLM each. Merchant one collected 5 while merchant two's 5 stayed in place. Merchant two then collected its own 5. Both receivers ended at zero. After restart, both paid invoices stayed paid and the equal-amount control stayed unpaid.
@@ -43,5 +47,5 @@ This checks the original B and C payments. A [fresh-ID repeat](README.md#repeat-
 ## Scope and disclosure
 
 - Target users are freelancers and small agencies. Demand is a hypothesis; no customer interviews or adoption claims are implied.
-- Recorded proof: one merchant, one supported Stellar CLI payer, native XLM only. Testnet only. Test XLM sent to the original demo receiver cannot be withdrawn. The browser inspects and checks payments; it does not sign them.
+- The original demo uses native test XLM and a non-withdrawable receiver. Separate platform runs cover XLM settlement and USDC invoice matching. All recorded transfers used Stellar CLI signing, not a browser extension.
 - AI assistance was used for implementation, tests and documentation. No runtime AI determines payment status. Original SVG art; [dependency and font credits](README.md#credits).
