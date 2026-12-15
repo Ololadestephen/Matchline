@@ -1,0 +1,443 @@
+const $ = (selector) => document.querySelector(selector);
+const esc = (text) => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const payment = location.pathname.startsWith('/pay/');
+const endpoint = payment ? location.pathname : '/session';
+const number = bill => `INV-${String(bill.number).padStart(4, '0')}`;
+const today = () => new Date().toISOString().slice(0, 10);
+const overdue = bill => bill.issued && bill.dueDate < today() && bill.outstandingStroops !== '0';
+const sum = (bills, key) => bills.reduce((n, bill) => n + BigInt(bill[key]), 0n);
+const units = decimal => {
+  if (!/^(0|[1-9]\d{0,11})(\.\d{1,7})?$/.test(decimal)) throw Error('Check the XLM price.');
+  const [whole, fraction = ''] = decimal.split('.');
+  return BigInt(whole + fraction.padEnd(7, '0'));
+};
+function xlm(stroops) {
+  const amount = BigInt(stroops);
+  const fraction = String(amount % 10000000n).padStart(7, '0').replace(/0+$/, '');
+  return `${(amount / 10000000n).toLocaleString('en-US')}${fraction ? '.' + fraction : ''} XLM`;
+}
+const paths = {
+  plus: 'M12 5v14M5 12h14',
+  arrow: 'M4 12h16m-6-6 6 6-6 6',
+  back: 'M20 12H4m6 6-6-6 6-6',
+  copy: 'M9 8h11v13H9zM5 16H4V3h11v1',
+  next: 'm9 5 7 7-7 7',
+  remove: 'm6 6 12 12M18 6 6 18',
+  check: 'm4 12 5 5L20 6',
+  refresh: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
+  paper: 'M5 3h14v18l-3-2-4 2-4-2-3 2V3zm4 5h6m-6 4h4',
+};
+const icon = key => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
+const back = (route, label) => `<a class="backlink" href="#${route}">${icon('back')}${label}</a>`;
+const link = (route, label) => `<a class="btn primary" href="#${route}">${label}</a>`;
+const badge = b => `<span class="badge ${b.status.toLowerCase()}">${b.status === 'Paid' ? icon('check') : ''}${b.status}</span>`;
+const input = (name, label, attributes, value = '') => `<label>${label}<input name="${name}" ${attributes} value="${esc(value)}"></label>`;
+const copy = (value, label) => `<button type="button" class="btn secondary small" data-copy="${esc(value)}">${icon('copy')}${label}</button>`;
+const code = (value, label = 'Copy') => `<div class="copyline"><code>${esc(value)}</code>${copy(value, label)}</div>`;
+const avatar = name => `<span class="tile tile-${['a','b','c'][name.codePointAt(0) % 3]}" aria-hidden="true">${esc([...name][0].toUpperCase())}</span>`;
+const empty = (title, text, action = '') => `<div class="empty">${icon('paper')}<strong>${title}</strong><p>${text}</p>${action}</div>`;
+const route = () => location.hash.slice(1).split('/');
+const main = $('#view');
+let state, pending = false, messageTimer, refreshing = false;
+
+function notice(text = '') {
+  $('#alert').textContent = text;
+  if (text) $('#alert').scrollIntoView({ block: 'nearest' });
+}
+function toast(text) {
+  clearTimeout(messageTimer);
+  $('#toast').textContent = text;
+  $('#toast').classList.add('show');
+  messageTimer = setTimeout(() => $('#toast').classList.remove('show'), 2500);
+}
+
+async function api(path, data) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (state?.merchant.id) headers['X-Workspace'] = state.merchant.id;
+  const response = await fetch(`/api${path}`, {
+    method: data ? 'POST' : 'GET', headers, body: JSON.stringify(data),
+    credentials: payment ? 'omit' : 'same-origin', signal: AbortSignal.timeout(45000),
+  });
+  const result = await response.json();
+  if (response.status === 401 && path !== '/login') return null;
+  if (!response.ok) throw Error(result.error || 'Request failed.');
+  return result;
+}
+
+function accountView(signup) {
+  return `<section class="welcome">
+    <h1>Know who still<br>owes you.</h1>
+    <p>Give every invoice its own Stellar address. See what came in and what’s left to collect.</p>
+    <form class="sheet auth" method="post" data-form="${signup ? 'signup' : 'login'}">
+      <h2>${signup ? 'Create your workspace' : 'Sign in to Matchline'}</h2>
+      ${signup ? input('name', 'Business name', 'required maxlength="80" autocomplete="organization" placeholder="Studio name"') : ''}
+      ${input('login', 'Username', 'required minlength="3" maxlength="40" autocomplete="username" autocapitalize="none"')}
+      ${input('password', 'Password', `type="password" required minlength="12" maxlength="256" autocomplete="${signup ? 'new-password' : 'current-password'}" placeholder="At least 12 characters"`)}
+      <button class="btn primary">${signup ? 'Create workspace' : 'Sign in'}${icon('arrow')}</button>
+      <p>${signup ? 'Already have a workspace? <a href="#login">Sign in</a>' : 'New to Matchline? <a href="#signup">Create a workspace</a>'}</p>
+    </form>
+    <small>Testnet only. No real funds. Never enter a wallet secret.</small>
+  </section>`;
+}
+
+function syncLine(merchant) {
+  if (!merchant.receiver) return '';
+  const time = merchant.checked ? new Date(merchant.checked).toLocaleString() : 'Never';
+  return `<div class="sync ${stale(merchant) ? 'delayed' : ''}">
+    <span>${stale(merchant) ? 'Updates delayed. Last verified' : 'Last checked'}: ${esc(time)} · Ledger ${merchant.ledger}</span>
+    <button class="btn small ghost" data-action="refresh">${icon('refresh')}Refresh</button></div>`;
+}
+function stale(merchant) {
+  return merchant.stale || !merchant.checked || Date.now() - Date.parse(merchant.checked) > 90000;
+}
+function heading(title, action = '') {
+  return `<div class="heading"><div><p class="eyebrow">${esc(state.merchant.name)}</p><h1>${title}</h1></div>${action}</div>`;
+}
+function invoiceRow(b) {
+  return `<a class="row" href="#invoice/${b.key}">
+    ${avatar(b.customer)}<span class="row-main"><strong>${esc(b.customer)}</strong>
+    <span class="client">${number(b)} · ${overdue(b) ? '<b class="late">Overdue</b>' : 'Due'} ${esc(b.dueDate)}</span></span>
+    <span class="money"><strong>${xlm(b.dueStroops)}</strong>
+      <span>${!b.issued ? 'Not issued' : b.status === 'Overpaid' ? `${xlm(b.overpaidStroops)} excess` :
+        b.status === 'Paid' ? 'Paid in full' : `${xlm(b.outstandingStroops)} outstanding`}</span></span>
+    ${badge(b)}<span class="chevron">${icon('next')}</span></a>`;
+}
+function invoices() {
+  const issued = state.invoices.filter(b => b.issued);
+  return `${heading('Invoices', link('new', `${icon('plus')}New invoice`))}
+    <div class="overview">
+      <div><span>Outstanding</span><strong>${xlm(sum(issued, 'outstandingStroops'))}</strong></div>
+      <div><span>Received</span><strong>${xlm(sum(issued, 'receivedStroops'))}</strong></div>
+      <div><span>Overdue</span><strong>${xlm(sum(issued.filter(overdue), 'outstandingStroops'))}</strong></div>
+    </div>
+    ${!state.merchant.receiver ? `<a class="setup" href="#settlement"><span><b>Connect settlement</b> to issue invoices. You can save drafts now.</span>${icon('next')}</a>` : syncLine(state.merchant)}
+    ${!state.invoices.length ? empty('Your first invoice starts here', 'Add a client and itemize the work. Review the total before sharing.', link('new', 'Create an invoice')) :
+    `<div class="filters"><input type="search" id="search" aria-label="Search invoices" placeholder="Find a client or invoice">
+      <select id="filter" aria-label="Filter invoices">${['All invoices', 'Outstanding', 'Overdue', 'Draft', 'Awaiting', 'Partial', 'Paid', 'Overpaid'].map(v => `<option>${v}</option>`).join('')}</select></div>
+      <div class="stack" id="results">${state.invoices.map(invoiceRow).join('')}</div>`}`;
+}
+function filter() {
+  const q = $('#search').value.toLowerCase().trim(), status = $('#filter').value;
+  const rows = state.invoices.filter(b => `${number(b)} ${b.customer}`.toLowerCase().includes(q) &&
+    (status === 'All invoices' || status === b.status || (status === 'Overdue' && overdue(b)) ||
+     (status === 'Outstanding' && b.issued && b.outstandingStroops !== '0')));
+  $('#results').innerHTML = rows.map(invoiceRow).join('') || empty('No matching invoices', 'Try a different client or status.');
+}
+
+function clients() {
+  return `${heading('Clients', link('client', `${icon('plus')}Add client`))}
+    <div class="stack">${state.clients.map(c => {
+      const open = state.invoices.filter(b => b.client === c.id && b.issued && b.outstandingStroops !== '0');
+      return `<a class="row client-row" href="#client/${c.id}">${avatar(c.name)}
+        <span class="row-main"><strong>${esc(c.name)}</strong><span class="client">${esc(c.email || 'No email')}</span></span>
+        <span class="money"><strong>${xlm(sum(open, 'outstandingStroops'))}</strong><span>Outstanding</span></span>
+        <span class="chevron">${icon('next')}</span></a>`;
+    }).join('') || empty('No clients yet', 'Save contact details here. Only the client name appears on invoices.')}</div>`;
+}
+function clientForm(client) {
+  return `${back('clients', 'Clients')}<form class="sheet" method="post" data-form="client">
+    <h1>${client ? 'Edit client' : 'New client'}</h1>
+    ${clientFields(client)}
+    <div class="actions"><button class="btn primary">Save client</button>${client ? link(`new/${client.id}`, 'New invoice') : ''}</div>
+  </form>${client ? `<h2 class="section">Invoice history</h2><div class="stack">${state.invoices.filter(b => b.client === client.id).map(invoiceRow).join('') ||
+    empty('No invoices yet', 'Create a draft to get started.')}</div>` : ''}`;
+}
+function clientFields(client) {
+  return `<div class="columns">${input('name','Client name','maxlength="80" required',client?.name)}
+    ${input('email','Email (private, optional)','type="email" maxlength="160"',client?.email)}</div>`;
+}
+function itemRow(item = { description: '', price: '', quantity: 1 }) {
+  return `<div class="item">
+    ${input('description','Description','required maxlength="120" placeholder="Design services"',item.description)}
+    ${input('quantity','Qty','type="number" required min="1" max="1000000" step="1"',item.quantity)}
+    ${input('price','Price (XLM)','inputmode="decimal" required placeholder="0.00" maxlength="20"',item.price)}
+    <button class="btn small ghost" type="button" aria-label="Remove item" data-action="remove">${icon('remove')}</button>
+  </div>`;
+}
+function editor(bill, client) {
+  const selected = bill?.client || client;
+  const date = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+  return `${back('invoices', 'Invoices')}<form data-form="draft" method="post" class="sheet">
+    <h1>${bill ? `Edit ${number(bill)}` : 'New invoice'}</h1>
+    <div class="columns"><label>Bill to<select name="client" id="client">
+      ${state.clients.map(c => `<option value="${c.id}" ${selected === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+      <option value="">+ New client</option></select></label>
+      ${input('dueDate','Due date','type="date" required',bill?.dueDate || date)}</div>
+    <fieldset id="inline-client">${clientFields()}</fieldset>
+    <div id="items">${bill ? bill.items.map(itemRow).join('') : itemRow()}</div>
+    <div class="spread"><button type="button" class="btn small secondary" data-action="add">${icon('plus')}Add item</button>
+      <strong id="total" aria-live="polite"></strong></div>
+    ${input('note','Note for the client (optional)','maxlength="300" placeholder="Payment terms or a short thank you"',bill?.note)}
+    <div class="spread"><p class="subtle">Drafts stay private until issued.</p><button class="btn primary">Save draft${icon('arrow')}</button></div>
+  </form>`;
+}
+function updateEditor() {
+  const inline = $('#inline-client');
+  inline.disabled = inline.hidden = Boolean($('#client').value);
+  const lines = [...document.querySelectorAll('.item')];
+  for (const row of lines) row.querySelector('button').disabled = lines.length === 1;
+  try {
+    const total = lines.reduce((n, row) => n + units(row.querySelector('[name=price]').value || '0') *
+      BigInt(row.querySelector('[name=quantity]').value), 0n);
+    $('#total').textContent = `Total: ${xlm(total)}`;
+  } catch { $('#total').textContent = 'Check quantity and price'; }
+}
+
+function receipt(p) {
+  return `<article class="transfer"><div class="spread"><strong>${xlm(p.amount)} received</strong>
+    <a target="_blank" rel="noreferrer" class="txlink" href="https://stellar.expert/explorer/testnet/tx/${p.txHash}">Stellar Expert ${icon('arrow')}</a></div>
+    <p class="subtle">Ledger ${p.ledger} · ${esc(p.time)}</p>
+    <details><summary>Transfer details</summary><dl>
+      <dt>From</dt><dd>${esc(p.payer)}</dd><dt>Transaction</dt><dd>${p.txHash}</dd><dt>Event ID</dt><dd>${esc(p.eventId)}</dd>
+    </dl></details></article>`;
+}
+function receipts() {
+  const records = state.invoices.flatMap(b => b.payments.map(p => ({ b, p }))).sort((a, b) => b.p.ledger - a.p.ledger);
+  return `${heading('Receipts')}${syncLine(state.merchant)}<div class="stack">
+    ${records.map(({ b, p }) => `<section class="sheet"><a class="spread" href="#invoice/${b.key}"><b>${esc(b.customer)} · ${number(b)}</b>${icon('next')}</a>${receipt(p)}</section>`).join('') ||
+    empty('No confirmed transfers', 'Receipts appear after the testnet confirms a payment.')}
+    ${state.unmatched.length ? `<h2>Unmatched transfers</h2>${state.unmatched.map(e => `<div class="sheet">${esc(e.reason)} · Ledger ${e.ledger}
+      <a href="https://stellar.expert/explorer/testnet/tx/${e.txHash}" target="_blank" rel="noreferrer">${e.txHash}</a></div>`).join('')}` : ''}
+  </div>`;
+}
+
+function invoiceView(b) {
+  const m = state.merchant;
+  const url = !payment && b.token ? `${state.origin}/pay/${b.token}` : '';
+  const controls = b.issued ? `${copy(url, 'Copy checkout link')}<a class="btn primary" href="${url}" target="_blank" rel="noreferrer">Open checkout ${icon('arrow')}</a>` :
+    `<a class="btn ghost" href="#edit/${b.key}">Edit draft</a>${m.receiver ? '<button class="btn primary" data-action="issue">Issue invoice</button>' : link('settlement', 'Connect settlement to issue')}`;
+  return `${payment ? '' : back('invoices', 'Invoices')}
+    <article class="sheet document">
+      <div class="spread"><div><p class="eyebrow">${esc(m.name)}</p><h1>${number(b)}</h1></div>${badge(b)}</div>
+      <div class="spread"><div><small>Bill to</small><h2>${esc(b.customer)}</h2></div>
+        <div><small>${overdue(b) ? 'Overdue since' : 'Due date'}</small><strong>${esc(b.dueDate)}</strong></div></div>
+      <div class="lines">${b.items.map(item => `<div><span>${esc(item.description)}<small>${item.quantity} × ${xlm(units(item.price))}</small></span>
+        <strong>${xlm(units(item.price) * BigInt(item.quantity))}</strong></div>`).join('')}</div>
+      <div class="amountgrid">${[['Total', b.dueStroops],['Received', b.receivedStroops],['Outstanding', b.outstandingStroops]].map(([name, n]) =>
+        `<div class="metric"><span>${name}</span><strong>${xlm(n)}</strong></div>`).join('')}</div>
+      ${b.overpaidStroops !== '0' ? `<div class="warning">Overpaid by ${xlm(b.overpaidStroops)}. Contact the merchant before taking further action.</div>` : ''}
+      ${b.note ? `<p>${esc(b.note)}</p>` : ''}
+      ${!b.issued ? '<p class="subtle">Review the client and amount. Issuing locks the invoice and creates a private checkout link.</p>' :
+        `${syncLine(m)}<div><h2>Invoice address</h2>${code(b.destination, 'Copy address')}</div>
+         <details><summary>Settlement details</summary><dl><dt>Issued</dt><dd>${esc(b.issued)}</dd>
+          <dt>Invoice ID</dt><dd>${b.id}</dd><dt>Receiver</dt><dd>${m.receiver}</dd><dt>Fixed payout</dt><dd>${m.owner}</dd>
+          <dt>XLM contract</dt><dd>${state.sac}</dd></dl></details>`}
+      <p class="warning">Stellar testnet only. Do not send real funds. The merchant controls settlement.</p>
+      <div class="actions">${payment ? '' : controls}<button class="btn ghost" data-action="print">Print / PDF</button></div>
+      ${payment && b.outstandingStroops !== '0' ? payerGuide(b, m) : ''}
+      ${b.payments.length ? `<h2>Payment receipts</h2>${b.payments.map(receipt).join('')}` : ''}
+    </article>`;
+}
+
+const cli = 'stellar --no-cache --config-dir "$PWD/.local/testnet-platform"';
+function payerGuide(b, merchant) {
+  if (stale(merchant)) return '<p>Wait for a current balance before paying. Do not repeat an uncertain payment.</p>';
+  const command = `${cli} contract invoke --network testnet --source payer --id ${state.sac} --send=no -- transfer --from "$(${cli} keys address payer)" --to ${b.destination} --amount ${b.outstandingStroops}`;
+  return `<section class="guide"><h2>Pay ${xlm(b.outstandingStroops)} on testnet</h2>
+    <p>Use your own funded, disposable Stellar CLI identity named <b>payer</b> in <code>.local/testnet-platform</code>. No memo. This page never signs a payment.</p>
+    <details><summary>Stellar CLI instructions</summary><p>Simulate first. Verify the W-address, amount and invoice ID ${b.id}. Only if you intend to pay, replace <code>--send=no</code> with <code>--send=yes</code> once in your terminal.</p>
+      ${code(command, 'Copy simulation')}
+      <p>If submission times out, look up the original transaction before retrying. A receipt appears after confirmation.</p></details>
+  </section>`;
+}
+function settlement() {
+  const m = state.merchant;
+  const deploy = `${cli} contract deploy --network testnet --source merchant --wasm target/wasm32v1-none/release/matchline_settlement.wasm --optimize=false -- --owner "$(${cli} keys address merchant)" --asset ${state.sac} --workspace ${m.id}`;
+  return `${heading('Settlement')}<section class="sheet">
+    ${m.receiver ? `<h2>Verified receiver</h2>${syncLine(m)}
+      <p>Test XLM received here can only be collected by the fixed payout account. This includes any unmatched funds.</p>
+      <div>Receiver${code(m.receiver)}</div><div>Payout account${code(m.owner)}</div>
+      <h2>Collect test XLM</h2><p>Only the owner can authorize settlement. Simulate with your merchant identity to see the available balance. To collect it, review the destination and change <code>--send=no</code> to <code>--send=yes</code> once. Collection does not change invoice receipts.</p>
+      ${code(`${cli} contract invoke --network testnet --source merchant --id ${m.receiver} --send=no -- settle`, 'Copy simulation')}` :
+    `<h2>Connect your own receiver</h2><p>Payments share one contract for this workspace. Your testnet account alone can collect them. Matchline never handles a signing key.</p>
+     <details open><summary>1. Build the settlement contract</summary><p>From the Matchline source directory, use Stellar CLI 30.0.1 and Rust 1.99.1 with the wasm32v1-none target.</p>
+      ${code('stellar contract build --locked --package matchline-settlement')}<p>Expected WASM hash: <code>${state.settlementHash}</code></p></details>
+     <details><summary>2. Deploy on Stellar testnet</summary>
+      <p>Use a funded disposable identity named <b>merchant</b> in <code>.local/testnet-platform</code>. This command signs and deploys a new contract. Run it only after reviewing and approving this testnet action.</p>
+      ${code(deploy, 'Copy deploy command')}<p>Workspace ID: <code>${m.id}</code></p></details>
+     <form method="post" data-form="settlement"><h2>3. Verify and link</h2>
+       ${input('owner', 'Public payout account', 'required placeholder="G..." maxlength="56" pattern="G[A-Z2-7]{55}"')}
+       ${input('receiver', 'Deployed contract', 'required placeholder="C..." maxlength="56" pattern="C[A-Z2-7]{55}"')}
+       <p class="warning">This binding is permanent. Use testnet public addresses only. Never paste a secret key.</p>
+       <button class="btn primary">Verify receiver on testnet</button>
+     </form>`}
+  </section>`;
+}
+
+function render() {
+  const [page, key] = route();
+  const merchant = !payment && state?.merchant;
+  $('nav').innerHTML = merchant ? ['Invoices','Clients','Receipts','Settlement'].map(label => {
+    const active = ({ invoice: 'invoices', edit: 'invoices', new: 'invoices', client: 'clients' })[page] || page || 'invoices';
+    return `<a href="#${label.toLowerCase()}" ${active === label.toLowerCase() ? 'aria-current="page"' : ''}>${label}</a>`;
+  }).join('') : '';
+  $('#account').innerHTML = merchant ? '<button class="btn ghost small" data-action="logout">Sign out</button>' : '';
+  document.body.className = merchant ? 'merchant' : payment ? 'checkout' : 'entry';
+  if (payment) main.innerHTML = invoiceView(state.invoice);
+  else if (!state) main.innerHTML = accountView(page === 'signup');
+  else {
+    const bill = state.invoices.find(b => b.key === key);
+    if (page === 'clients') main.innerHTML = clients();
+    else if (page === 'client') main.innerHTML = clientForm(state.clients.find(c => c.id === key));
+    else if (page === 'receipts') main.innerHTML = receipts();
+    else if (page === 'settlement') main.innerHTML = settlement();
+    else if (page === 'invoice' && bill) main.innerHTML = invoiceView(bill);
+    else if (page === 'new' || (page === 'edit' && bill && !bill.issued)) {
+      main.innerHTML = editor(page === 'edit' ? bill : null, key);
+      updateEditor();
+    } else main.innerHTML = invoices();
+  }
+  document.title = `${$('h1')?.textContent || 'Workspace'} · Matchline`;
+}
+async function reload() {
+  state = await api(endpoint);
+  render();
+}
+function go(page) {
+  notice();
+  if (location.hash === `#${page}`) render();
+  else location.hash = page;
+}
+async function run(button, action) {
+  if (pending) return;
+  pending = true;
+  notice();
+  if (button) button.disabled = true;
+  try { await action(); }
+  catch (error) { notice(error.message); }
+  finally {
+    pending = false;
+    if (button) button.disabled = false;
+  }
+}
+async function post(path, body) {
+  const value = await api(path, body);
+  if (!value) {
+    state = null;
+    render();
+    throw Error('Your session ended. Please sign in again.');
+  }
+  return value;
+}
+
+document.addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.target;
+  const fields = new FormData(form);
+  const values = Object.fromEntries(fields);
+  const [page, id] = route();
+  const action = form.dataset.form;
+  void run(event.submitter, async () => {
+    if (action === 'login' || action === 'signup') {
+      await post('/' + action, values);
+      await reload();
+      go('invoices');
+    } else if (action === 'client') {
+      await post('/clients' + (id ? '/' + id : ''), values);
+      await reload();
+      go('clients');
+      toast('Client saved');
+    } else if (action === 'draft') {
+      let client = values.client;
+      if (!client) {
+        const saved = await post('/clients', { name: values.name, email: values.email });
+        client = saved.id;
+        $('#client').add(new Option(saved.name, saved.id, true, true));
+        updateEditor();
+      }
+      const items = fields.getAll('description').map((description, i) => ({
+        description, quantity: Number(fields.getAll('quantity')[i]), price: fields.getAll('price')[i],
+      }));
+      const saved = await post('/drafts' + (page === 'edit' ? '/' + id : ''), {
+        client, items, dueDate: values.dueDate, note: values.note,
+      });
+      await reload();
+      go('invoice/' + saved.key);
+      toast('Draft saved');
+    } else if (action === 'settlement') {
+      await post('/settlement', values);
+      await reload();
+      toast('Receiver verified');
+    }
+  });
+});
+document.addEventListener('input', event => {
+  if (event.target.closest('[data-form=draft]')) updateEditor();
+  if (event.target.closest('.filters')) filter();
+});
+document.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button || (button.form && button.type === 'submit')) return;
+  const action = button.dataset.action;
+  if (action === 'add' || action === 'remove') {
+    if (action === 'add') {
+      if ($('#items').children.length >= 30) return notice('Maximum 30 items.');
+      $('#items').insertAdjacentHTML('beforeend', itemRow());
+      $('#items').lastElementChild.querySelector('input').focus();
+    } else button.closest('.item').remove();
+    return updateEditor();
+  }
+  if (action === 'print') return window.print();
+  void run(button, async () => {
+    if (button.dataset.copy) {
+      try { await navigator.clipboard.writeText(button.dataset.copy); toast('Copied'); }
+      catch { window.prompt('Copy this value:', button.dataset.copy); }
+    } else if (action === 'logout') {
+      await post('/logout', {});
+      state = null;
+      render();
+      go('login');
+    } else if (action === 'issue') {
+      if (!window.confirm('Issue this invoice? Its contents and payment address will be fixed.')) return;
+      await post('/issue/' + route()[1], {});
+      await reload();
+      toast('Invoice issued. Copy its checkout link.');
+    } else if (action === 'refresh') {
+      if (!payment) await post('/refresh', {});
+      await reload();
+      toast(stale(state.merchant) ? 'Waiting for testnet' : 'Balance refreshed');
+    } else if (action === 'retry') await reload();
+  });
+});
+window.addEventListener('hashchange', () => {
+  notice();
+  if (!payment) render();
+  window.scrollTo(0, 0);
+});
+
+// Poll server state, not Stellar. Preserve drafts, filters and open disclosures.
+async function tick() {
+  if (pending || refreshing || !state || document.hidden) return;
+  const previous = state;
+  refreshing = true;
+  try {
+    const next = await api(endpoint);
+    if (pending || state !== previous) return;
+    if (!next || next.merchant.id !== previous.merchant.id) {
+      location.reload();
+      return;
+    }
+    if ($('form') || $('#search')?.value || $('#filter')?.selectedIndex > 0) return;
+    const changed = JSON.stringify(previous.invoices ?? previous.invoice) !== JSON.stringify(next.invoices ?? next.invoice);
+    state = next;
+    if (changed || previous.merchant.stale !== next.merchant.stale || stale(next.merchant) !== stale(previous.merchant)) {
+      const open = [...main.querySelectorAll('details')].map(el => el.open);
+      render();
+      main.querySelectorAll('details').forEach((el, i) => { if (open[i]) el.open = true; });
+      if (changed) toast('Invoice balances updated');
+    } else if ($('.sync')) $('.sync').outerHTML = syncLine(next.merchant);
+  } catch {
+    if (state === previous && previous.merchant.receiver) {
+      previous.merchant.stale = 1;
+      if (!$('form')) render();
+      notice('Connection lost. Showing the last verified balances.');
+    }
+  } finally { refreshing = false; }
+}
+window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+document.addEventListener('visibilitychange', tick);
+setInterval(tick, 15000);
+reload().catch(error => {
+  notice(error.message);
+  main.innerHTML = '<button class="btn primary" data-action="retry">Retry</button>';
+});

@@ -96,8 +96,12 @@ export function server(ledger: Ledger, external?: string) {
         setSession('');
         return json(200, { ok: true });
       }
+      if (!post && path === '/api/session' && !session) return json(200, null);
       const id = store.identify(session);
-      if (!post && path === '/api/workspace') {
+      if (post && req.headers['x-workspace'] && req.headers['x-workspace'] !== id) {
+        throw new Problem(409, 'Workspace changed. Reload this page.');
+      }
+      if (!post && (path === '/api/workspace' || path === '/api/session')) {
         return json(200, { ...store.workspace(id), sac, settlementHash, origin });
       }
       if (post) {

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#a5ccdf" />
+    <title>Matchline</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="preload" href="/afacad.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/workspace.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <div aria-hidden="true" class="sky"></div>
+    <header>
+      <div class="bar">
+        <a class="brand" href="/"><img src="/mark.svg" alt="" width="36" height="36" />Matchline</a>
+        <span class="network">Stellar testnet</span>
+        <nav aria-label="Workspace"></nav>
+        <div id="account"></div>
+      </div>
+    </header>
+    <main>
+      <div id="alert" role="alert"></div>
+      <div id="view" tabindex="-1">Loading Matchline...</div>
+    </main>
+    <div role="status" id="toast"></div>
+  </body>
+</html>

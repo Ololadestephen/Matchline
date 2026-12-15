@@ -9,9 +9,10 @@
     "test": "node --test *.test.mjs reconciliation/*.test.ts web/*.test.ts platform/*.test.ts",
     "typecheck": "tsc --noEmit",
     "reconcile": "node reconciliation/cli.ts",
-    "start": "node web/start.ts",
+    "start": "node platform/start.ts",
+    "demo": "node web/start.ts",
     "verify:receipts": "node check-receipts.ts",
-    "check": "npm run typecheck && node --check web/public/app.js && npm test"
+    "check": "npm run typecheck && node --check platform/public/app.js && node --check web/public/app.js && npm test"
   },
   "dependencies": {
     "@fontsource-variable/afacad-flux": "5.3.1",
