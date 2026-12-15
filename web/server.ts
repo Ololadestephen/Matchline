@@ -20,7 +20,7 @@ function validHost(req: IncomingMessage) {
   return Number(match[2] ?? req.socket.localPort) === req.socket.localPort;
 }
 
-async function readBody(req: IncomingMessage, limit: number) {
+export async function readBody(req: IncomingMessage, limit: number) {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -54,8 +54,8 @@ async function sendFile(res: ServerResponse, url: URL, type: string, replacement
   }
 }
 
-export function app(service: Service, role: 'merchant' | 'public', publicOrigin: string) {
-  const staticFiles = new Map([
+export function staticAssets() {
+  return new Map([
     ['/app.js', new URL('./public/app.js', import.meta.url)],
     ['/style.css', new URL('./public/style.css', import.meta.url)],
     ['/sky.svg', new URL('./public/sky.svg', import.meta.url)],
@@ -65,6 +65,10 @@ export function app(service: Service, role: 'merchant' | 'public', publicOrigin:
     ['/plex-500.woff2', new URL('../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2', import.meta.url)],
     ['/plex-600.woff2', new URL('../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2', import.meta.url)],
   ]);
+}
+
+export function app(service: Service, role: 'merchant' | 'public', publicOrigin: string) {
+  const staticFiles = staticAssets();
   const index = new URL('./public/index.html', import.meta.url);
 
   return createServer(async (req, res) => {
