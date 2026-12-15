@@ -1,0 +1,4 @@
+# Replace this example host with the hostname in APP_ORIGIN, without https://.
+invoices.example.org {
+	reverse_proxy 127.0.0.1:4175
+}

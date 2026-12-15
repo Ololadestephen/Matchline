@@ -6,6 +6,35 @@ For boxd, use a separately attached disk rather than the disposable release dire
 Do not use an ephemeral filesystem, a network share or multiple replicas. The background
 scanner needs outbound HTTPS to Stellar testnet even when nobody has the app open.
 
+## CubePath with the included VPS disk
+
+For a single testnet VM, `gp.nano` with 2 GB RAM is a starting point. Check the final
+hourly rate with IPv4, credit expiry and any extra services before provisioning.
+The [welcome credit](https://cubepath.com/free-credit) lasts 30 days, not until the
+balance is spent. Set a reminder before expiry. Stopping the VM does not end billing.
+
+Follow the checklist below with these changes **only if the VPS root disk is the
+intended persistent store**:
+
+- Steps 1-2: use private directories on the root disk instead of mounting another
+  filesystem. Keep them outside `/opt/matchline`. The disk survives app upgrades,
+  not destruction or reimaging of the VM. A local snapshot on that disk is not
+  disaster recovery. Arrange encrypted off-host copies and test a restore.
+- Step 6: install [cubepath-single-disk.conf](cubepath-single-disk.conf) as
+  `10-single-disk.conf` in **both** `/etc/systemd/system/matchline.service.d/`
+  and `/etc/systemd/system/matchline-backup.service.d/`. These drop-ins replace the
+  separate mount condition with a directory check. The app still checks the database
+  at startup. Never use this override to bypass a missing data volume. Check the
+  effective units with `systemctl cat matchline.service matchline-backup.service`.
+- Step 7: point the chosen hostname's DNS A record to the VPS IPv4. For a dedicated
+  host, install [Caddy](https://caddyserver.com/docs/install) and use the
+  [Caddyfile](Caddyfile) site block with the real hostname and the same port as
+  `/etc/matchline.env`. Keep existing sites intact. Validate with
+  `caddy validate --config /etc/caddy/Caddyfile` before reloading. Allow public HTTP
+  and HTTPS on ports 80 and 443 for automatic TLS and redirects, not port 4175.
+  Do not enable access logging of private checkout URLs. Confirm the certificate
+  and HTTPS health check before sharing any links.
+
 ## Before opening access
 
 1. Obtain approval for the host, ongoing costs, hostname and publication. Disable auto-suspend
