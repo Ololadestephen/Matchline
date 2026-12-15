@@ -6,7 +6,7 @@ Two clients owe the same amount. Which invoice just cleared? Matchline gives eac
 
 With Node 24 LTS and npm, run `npm ci --ignore-scripts` then `npm run demo`. The links below point to your local machine, not a hosted service. This is a replay of recorded testnet payments, not a new payment.
 
-For the separate [multi-merchant platform](README.md#run-the-platform), stop the demo and run `npm start`. It opens an empty workspace after account creation. The following walkthrough applies only to the original demo.
+For the separate [multi-merchant platform](README.md#run-the-platform), stop the demo and run `npm start`. It opens an empty workspace after account creation. The platform's [Varial extension flow](README.md#browser-wallet-experimental) is experimental; all recorded testnet transactions were signed using the CLI. The following walkthrough applies only to the original demo.
 
 1. **0-10s:** Open the [signed-out demo](http://127.0.0.1:4176/demo). A and B each request 5 test XLM.
 2. **10-30s:** Compare A's invoice address with B's. Open B's receipt. Only B is paid in full.

@@ -22,11 +22,23 @@ npm start
 2. Add a client or create one inline. **New invoice** accepts quantities, prices with up to seven decimals, a due date and a customer-facing note. Save and edit a draft or print it to PDF. Use a second browser profile to create an independent merchant.
 3. Open **Settlement** to bind the workspace to a verified receiver. The owner, asset, workspace tag and contract code must match before issuance. A fresh installation has no preconfigured receivers. Drafts need neither a blockchain connection nor a wallet.
 4. Review the draft and choose **Issue invoice**. This freezes the client name and line items, generates a W-address and creates an unguessable checkout link. Anyone with the link can see that invoice, its note, payment addresses and receipts, but not client emails or other invoices. Treat the link as private.
-5. The payer can use their own disposable Stellar CLI account. The app verifies native SAC transfers from independent G-addresses, not a preset payer. **Receipts** lists finalized payments and rejected transfers separately. Outstanding and overdue balances exclude drafts. Dates use UTC.
+5. The payer can use their own disposable Stellar CLI account or try the [experimental Varial flow](#browser-wallet-experimental). The app verifies native SAC transfers from independent G-addresses, not a preset payer. **Receipts** lists finalized payments and rejected transfers separately. Outstanding and overdue balances exclude drafts. Dates use UTC.
 
 The process listens on loopback. Checkout URLs are local unless the app runs behind an HTTPS reverse proxy. For a separately approved deployment, set `APP_ORIGIN` to the exact external HTTPS origin, preserve the Host header, forward to the loopback port, and use persistent private storage. Secure cookies require HTTPS in this mode. The server does not install a proxy, expose a tunnel or publish anything. [Optional environment variables](.env.example) must be exported in the shell.
 
-### Settlement setup
+### Browser wallet (experimental)
+
+Available in the platform (`npm start`), not the historical demo. **The CLI is still the only path verified end to end.** Browser simulations used live testnet RPC and public addresses from the settlement proof. Browser QA used an isolated wallet adapter for account selection and cancellation; no real extension signature or browser submission was tested. Earlier CLI transactions were checked read-only.
+
+Use the [Varial extension](https://docs.varialwallet.com/extension-varial-sdk/installation) (formerly Freighter) with a funded, disposable, single-signature G-account on **Stellar testnet**. Never paste a secret into Matchline. The extension must support the transaction's Protocol 30 XDR. Use only one payment path per invoice.
+
+1. **Merchant setup:** Open **Settlement → Connect Varial → Simulate and review**. The browser uses the pinned settlement WASM already installed on testnet. If it is no longer available after a reset or expiry, use the CLI setup below. The signing account becomes the permanent owner. Check the owner, predicted receiver, code hash and fee before approving deployment. Matchline verifies the deployed instance before linking it.
+2. **Payer:** Open the issued checkout link and connect your own testnet account. Compare the remaining amount, W-address, invoice ID and fee. A simulation moves nothing. **Review in Varial** requests a signature; approving in the extension authorizes submission to Stellar testnet. Cancel if the wallet cannot display the destination correctly.
+3. **Collection:** Reconnect the fixed owner in **Settlement**. Review the simulated payout and fee. The contract collects its **entire balance at execution**, which can change after simulation. Collection leaves invoice receipts intact.
+
+The browser checks the network, account, reviewed transaction hash and signature before submitting directly to `https://soroban-testnet.stellar.org`. Neither signing keys nor signed transactions are sent to the Matchline server. The browser saves pending transaction metadata (including the hash, not the envelope) in local storage. If confirmation is interrupted, reopen the same page in the same browser profile and choose **Check transaction**. Do not clear site data, switch to the CLI or resend while the outcome is uncertain. Confirmation requires both the ledger result and a matching Matchline receipt, payout or receiver binding.
+
+### Settlement setup (CLI)
 
 Build locally with Stellar CLI 30.0.1, Rust 1.99.1 and `wasm32v1-none`:
 
@@ -40,7 +52,7 @@ The optimized `matchline_settlement.wasm` SHA-256 is `4ee973cbaabc8f7df9ae5e9261
 **Network writes need separate authorization.** Each merchant uses their own funded disposable `merchant` identity in `.local/testnet-platform` on their machine. Each payer uses a separately funded disposable `payer` identity in the same relative directory on their own machine. Never share these directories. For example, after approval, `stellar --config-dir "$PWD/.local/testnet-platform" keys generate merchant --network testnet --fund` creates and funds the merchant identity. Use `payer` instead for the payer. Run all CLI steps from the directory containing that `.local` folder.
 
 - The merchant's **Settlement** page supplies the workspace-specific deployment command. Check the native XLM asset contract, owner and workspace ID first. The deployment requires the owner's authorization. Enter the returned C-address and the public G-address from `stellar --config-dir "$PWD/.local/testnet-platform" keys address merchant` to verify the binding. It cannot be changed later.
-- Checkout provides a `--send=no` simulation for the exact remaining balance. Only change it to `--send=yes` after explicit approval. If submission is uncertain, check the original transaction hash first. The browser never signs or submits a transaction.
+- Expand **Pay with Stellar CLI instead** at checkout for a `--send=no` simulation of the exact remaining balance. Only change it to `--send=yes` after explicit approval. If submission is uncertain, check the original transaction hash first.
 - The merchant can simulate `settle` from **Settlement** and, with separate approval, collect the entire receiver balance to the fixed owner. This includes unmatched and excess deposits. Settlement is not a refund, and does not erase receipt history. No withdrawal from the old demo contract is possible.
 - **Settlement → Payout history** lists finalized native XLM transfers from the verified receiver to its fixed owner, with event ID, ledger, time and transaction link. It is private to the merchant. It starts at the stored checkpoint, not deployment, and is not a balance statement. Updating an existing installation does not backfill earlier withdrawals.
 - The server checks connected workspaces approximately every 25 seconds plus scan time. It checks ledger hashes and commits each merchant's transfers and checkpoint together. Keep the process running and back up the database. Expired RPC history, a reset or an unverifiable receiver pauses issuance rather than silently skipping ledgers. There is no automated recovery from a history gap or expired contract storage. This is not a production custody service.
@@ -214,6 +226,7 @@ node verify.mjs .local/demo/pair.json '<PAYMENT_HASH>' .local/demo/receipt.json
 
 - [Stellar Rust Soroban SDK 30.0.0](https://github.com/stellar/rs-soroban-sdk), Apache-2.0 license.
 - [Stellar JS SDK 17.5.0](https://github.com/stellar/js-stellar-sdk), Apache-2.0 license.
+- [Stellar Varial SDK 7.0.0](https://github.com/stellar/freighter), Apache-2.0 license. Both browser SDKs are served locally from the locked npm dependencies.
 - [TypeScript compiler](https://github.com/microsoft/TypeScript), Apache-2.0 license.
 - [`@types/node`](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node), MIT license.
 - [CAP-84: Muxed Contract Addresses](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md).
