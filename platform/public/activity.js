@@ -57,16 +57,22 @@ export function unreadIds(state) {
   return notices(state).flatMap(row => row.id && !row.read ? [row.id] : []);
 }
 
-export function reminder(state, b, { stale, money, number, copy, esc, icon, overdue }) {
+export function reminderText(state, b, { stale, money, number, overdue }) {
   if (!outstanding(b) || !state.origin || !b.token) return '';
   const asset = assetOf(b);
   const receiver = receivers(state)[asset];
   if (!receiver?.receiver || stale(receiver)) return '';
   const due = `${overdue(b) ? 'was' : 'is'} due on ${date(b.dueDate)}`;
-  const message = `Hi ${b.customer},\n\nA reminder from ${b.profile?.name || state.merchant.name}: invoice ${number(b)} ${due}. ` +
+  return `Hi ${b.customer},\n\nA reminder from ${b.profile?.name || state.merchant.name}: invoice ${number(b)} ${due}. ` +
     `The remaining balance is ${money(b.outstandingStroops, asset)} on Stellar testnet only. Do not send real funds.\n\n` +
     `Private checkout: ${state.origin}/pay/${b.token}\n\nIf you’ve already paid, please check the receipt before paying again. Thank you!`;
-  return `<details class="reminder-preview">
+}
+
+export function reminder(state, b, helpers) {
+  const message = reminderText(state, b, helpers);
+  if (!message) return '';
+  const { copy, esc, icon } = helpers;
+  return `<details class="reminder-preview" data-invoice="${esc(b.key)}">
     <summary>Preview reminder</summary>
     <p class="reminder-message">${esc(message)}</p>
     <div class="spread">${copy(message, 'Copy reminder')}
@@ -115,7 +121,7 @@ function item(state, row, helpers) {
     if (!receiver?.receiver || stale(receiver)) description += ' · Last known balance';
   } else if (event) {
     symbol = `<span class="tile tile-${payout ? 'b' : 'a'}">${icon(payout ? 'wallet' : 'search')}</span>`;
-    title = payout ? `<a href="#settlement">Owner payout${icon('next')}</a>` : 'Unmatched transfer';
+    title = payout ? `<a href="#settlement/${esc(asset)}">Owner payout${icon('next')}</a>` : 'Unmatched transfer';
     status = payout ? 'Collected' : 'Unmatched';
     value = event.amount == null ? `${esc(asset)} · Amount unknown` : amount(event.amount);
     description = payout ? 'Collected to the fixed payout account' :
@@ -126,7 +132,7 @@ function item(state, row, helpers) {
     title = `${esc(asset)} updates delayed`;
     status = 'Stale';
     description = `Last verified: ${esc(timestamp(receiver.checked))} · Ledger ${esc(receiver.ledger ?? 'unknown')}. Refresh before sharing reminders.`;
-    value = `<button type="button" class="btn secondary small" data-action="refresh">${icon('refresh')}Refresh</button>`;
+    value = `<button type="button" class="btn secondary small" data-asset="${esc(asset)}" data-action="refresh">${icon('refresh')}Refresh</button>`;
   }
   const review = read ? (attention ? 'Reviewed' : 'Read') : attention ? 'Mark reviewed' : 'Mark read';
   return `<article class="activity-item">

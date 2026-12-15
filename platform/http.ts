@@ -7,7 +7,9 @@ import { Ledger, settlementHash } from './ledger.ts';
 import { Problem, assetCode, lifetime, requireValue, type Input } from './store.ts';
 
 const files = staticAssets();
-for (const file of ['app.js', 'wallet.js', 'stellar.js', 'assets.js', 'theme.js', 'workspace.css', 'design.css', 'coast.svg', 'mark.svg', 'share.png']) {
+for (const file of ['app.js', 'wallet.js', 'stellar.js', 'assets.js', 'theme.js', 'workspace.css', 'design.css',
+  'overview.js', 'overview.css', 'activity.js', 'activity.css', 'branding.js', 'branding.css',
+  'coast.svg', 'mark.svg', 'share.png']) {
   files.set(`/${file}`, new URL(`./public/${file}`, import.meta.url));
 }
 files.set('/stellar-sdk.js', new URL('../node_modules/@stellar/stellar-sdk/dist/stellar-sdk.min.js', import.meta.url));

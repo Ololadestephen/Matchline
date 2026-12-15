@@ -1,23 +1,34 @@
 import { createWallet } from './wallet.js';
+import { assets } from './assets.js';
+import { overview, downloadCSV } from './overview.js';
+import { activity, unreadIds, reminder, reminderText } from './activity.js';
+import { profileForm, bindProfile, readProfile, extraFields, readExtras, adjustedTotal,
+  adjustments, brandHeader, invoiceNotes } from './branding.js';
 
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const payment = location.pathname.startsWith('/pay/');
 const endpoint = payment ? location.pathname : '/session';
-const number = bill => `INV-${String(bill.number).padStart(4, '0')}`;
+const number = bill => `${bill.profile?.prefix || 'INV'}-${String(bill.number).padStart(4, '0')}`;
 const today = () => new Date().toISOString().slice(0, 10);
 const overdue = bill => bill.issued && bill.dueDate < today() && bill.outstandingStroops !== '0';
 const sum = (bills, key) => bills.reduce((n, bill) => n + BigInt(bill[key]), 0n);
 const units = decimal => {
-  if (!/^(0|[1-9]\d{0,11})(\.\d{1,7})?$/.test(decimal)) throw Error('Check the XLM price.');
+  if (!/^(0|[1-9]\d{0,11})(\.\d{1,7})?$/.test(decimal)) throw Error('Check the unit price.');
   const [whole, fraction = ''] = decimal.split('.');
   return BigInt(whole + fraction.padEnd(7, '0'));
 };
-function xlm(stroops) {
+function money(stroops, asset = 'XLM') {
   const amount = BigInt(stroops);
   const fraction = String(amount % 10000000n).padStart(7, '0').replace(/0+$/, '');
-  return `${(amount / 10000000n).toLocaleString('en-US')}${fraction ? '.' + fraction : ''} XLM`;
+  return `${(amount / 10000000n).toLocaleString('en-US')}${fraction ? '.' + fraction : ''} ${asset}`;
 }
+const assetOf = b => b.asset ?? 'XLM';
+const receiver = asset => payment ? state.merchant : state.receivers?.[asset] ?? state.merchant;
+const assetOptions = selected => Object.keys(assets).map(a =>
+  `<option ${selected === a ? 'selected' : ''}>${a}</option>`).join('');
+const totalsByAsset = (rows, key) => [...new Set(rows.map(assetOf))].map(asset =>
+  money(sum(rows.filter(row => assetOf(row) === asset), key), asset)).join(' · ') || 'No balance';
 const paths = {
   plus: 'M12 5v14M5 12h14',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
@@ -43,6 +54,9 @@ const paths = {
   received: 'M5 5v14h14M5 19 19 5',
   logout: 'M10 4H4v16h6m0-8h11m-5-5 5 5-5 5',
   eye: 'M2 12q10-16 20 0-10 16-20 0Zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  overview: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
+  bell: 'M5 11a7 7 0 0 1 14 0v3l2 4H3l2-4zm5 10h4M12 2v2',
+  profile: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 6 0 0 1 16 0',
 };
 const icon = key => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
 const back = (route, label) => `<a class="backlink" href="#${route}">${icon('back')}${label}</a>`;
@@ -58,9 +72,13 @@ const main = $('#view');
 $('#theme').innerHTML = icon('moon') + icon('sun');
 $('.network').insertAdjacentHTML('afterbegin', icon('stellar'));
 let state, pending = false, messageTimer, refreshing = false;
+let selectedAsset, period = '30d';
+const helpers = { esc, money, icon, number, avatar, overdue, heading, link, onboarding, syncLine, input, copy, stale };
 const wallet = createWallet({
-  api, esc, xlm, toast, reload, render,
-  state: () => state,
+  api, esc, xlm: money, toast, reload, render,
+  state: () => !state || payment ? state : {
+    ...state, asset: selectedAsset, merchant: receiver(selectedAsset), sac: assets[selectedAsset].contract,
+  },
   visible: () => payment || route()[0] === 'settlement',
   checkout: payment ? endpoint : null,
 });
@@ -95,10 +113,10 @@ function landing() {
   return `<section class="landing-hero">
     <p class="network">${icon('stellar')}Stellar testnet</p>
     <h1>Know who paid.<br>See who <span>owes you.<svg viewBox="0 0 350 21" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16Q145-5 344 12M48 17Q200 4 302 15"/></svg></span></h1>
-    <p class="subhead">Create invoices, share a private payment link, and track every XLM that comes in. No more matching payments by hand.</p>
+    <p class="subhead">Create invoices, share a private payment link, and track what’s still owed. No more matching payments by hand.</p>
     <div class="actions">${link('signup', `Create a workspace ${icon('arrow')}`)}
       <a class="btn secondary" href="#example">See an example ${icon('down')}</a></div>
-    <p class="caption">Test XLM only. No real funds.</p>
+    <p class="caption">Testnet only · XLM and experimental USDC · No real funds</p>
   </section>
   <section class="example sheet" id="example" aria-label="Recorded testnet example">
     <div class="spread"><h2>Invoices</h2><span class="sample-label">${icon('time')}Recorded testnet example</span></div>
@@ -115,7 +133,7 @@ function landing() {
   <section id="how" class="story">
     <p class="kicker">How it works</p><h2>From first draft to final receipt.</h2>
     <ol>${[
-      ['paper', 'Itemize your work', 'Choose a client, add line items in XLM and set a due date. Save the draft until you’re ready.'],
+      ['paper', 'Itemize your work', 'Choose a client, add line items in test XLM or USDC and set a due date. Save the draft until you’re ready.'],
       ['chain', 'Share one private link', 'Each issued invoice gets its own Stellar address. Your client can open the checkout without an account.'],
       ['check', 'Watch the balance change', 'Matchline checks the invoice ID on every transfer, even for partial payments. Each receipt links back to Stellar.'],
     ].map(([symbol, title, text]) => `<li>${icon(symbol)}<h3>${title}</h3><p>${text}</p></li>`).join('')}</ol>
@@ -127,7 +145,7 @@ function landing() {
       <details><summary>Do I need a wallet to create invoices?</summary><p>You can add clients and save drafts with a business name, username and password. Before issuing an invoice, connect a receiver tied to your testnet payout account.</p></details>
       <details><summary>How does a client pay?</summary><p>Send the checkout link privately. Anyone with it can read the invoice. Clients can pay with Stellar CLI or try the experimental Varial browser wallet flow.</p></details>
       <details><summary>What if two clients owe the same amount?</summary><p>Each invoice has a different address. The transfer carries the invoice ID, so a payment to one address won’t clear the other invoice.</p></details>
-      <details><summary>Who can collect the funds?</summary><p>Only the owner of your receiver can collect its test XLM. The payout account is fixed. Never share a wallet secret with Matchline.</p></details>
+      <details><summary>Who can collect the funds?</summary><p>Each asset has a separate receiver with a fixed payout account. Only its owner can collect. Never share a wallet secret with Matchline.</p></details>
     </div>
   </section>
   <section class="closing"><h2>Start with your first invoice.</h2>${link('signup', `Get started ${icon('arrow')}`)}</section>
@@ -159,8 +177,8 @@ function accountView(signup) {
 function syncLine(merchant) {
   if (!merchant.receiver) return '';
   const time = merchant.checked ? new Date(merchant.checked).toLocaleString() : 'Never';
-  return `<div class="sync ${stale(merchant) ? 'delayed' : ''}">
-    <span>${stale(merchant) ? 'Updates delayed. Last verified' : 'Last checked'}: ${esc(time)} · Ledger ${merchant.ledger}</span>
+  return `<div class="sync ${stale(merchant) ? 'delayed' : ''}" data-asset="${assetOf(merchant)}">
+    <span>${assetOf(merchant)} · ${stale(merchant) ? 'Updates delayed. Last verified' : 'Last checked'}: ${esc(time)} · Ledger ${merchant.ledger}</span>
     <button class="btn small ghost" data-action="refresh">${icon('refresh')}Refresh</button></div>`;
 }
 function stale(merchant) {
@@ -176,17 +194,18 @@ function invoiceRow(b) {
   return `<a class="row" href="#invoice/${b.key}">
     ${avatar(b.customer)}<span class="row-main"><strong>${esc(b.customer)}</strong>
     <span class="client">${number(b)} · ${overdue(b) ? '<b class="late">Overdue</b>' : 'Due'} ${dueDate(b)}</span></span>
-    <span class="money"><strong>${xlm(b.dueStroops)}</strong>
-      <span>${!b.issued ? 'Not issued' : b.status === 'Overpaid' ? `${xlm(b.overpaidStroops)} excess` :
-        b.status === 'Paid' ? 'Paid in full' : `${xlm(b.outstandingStroops)} outstanding`}</span></span>
+    <span class="money"><strong>${money(b.dueStroops, b.asset)}</strong>
+      <span>${!b.issued ? 'Not issued' : b.status === 'Overpaid' ? `${money(b.overpaidStroops, b.asset)} excess` :
+        b.status === 'Paid' ? 'Paid in full' : `${money(b.outstandingStroops, b.asset)} outstanding`}</span></span>
     ${badge(b)}<span class="chevron">${icon('next')}</span></a>`;
 }
 function onboarding() {
   const draft = state.invoices[0];
-  const linked = Boolean(state.merchant.receiver);
+  const asset = draft?.asset ?? selectedAsset;
+  const linked = Boolean(receiver(asset).receiver);
   const steps = [
     [draft ? 'Draft saved' : 'Create an invoice', draft ? `invoice/${draft.key}` : 'new', Boolean(draft)],
-    [linked ? 'Receiver connected' : 'Connect settlement', 'settlement', linked],
+    [linked ? 'Payments enabled' : `Enable ${asset} payments`, `settlement/${asset}`, linked],
     ['Issue & share', draft && linked ? `invoice/${draft.key}` : '', false],
   ];
   return `<section class="setup">
@@ -195,30 +214,31 @@ function onboarding() {
       <a class="${done ? 'done' : ''}" ${path ? `href="#${path}"` : 'aria-disabled="true"'}>
         <span aria-hidden="true">${done ? icon('check') : i + 1}</span><span>${title}</span>${path ? icon('next') : icon('lock')}
       </a></li>`).join('')}</ol>
-    <p>${!draft ? 'Add a sample client and itemize your work. Drafts are private.' :
-      !linked ? 'Connect your Stellar testnet receiver before issuing a draft.' : 'Open a draft, review it and issue it to get your private link.'}</p>
+    <p>${!draft ? 'Drafts are private. No wallet needed to get started.' :
+      !linked ? 'Choose a testnet wallet for payouts before issuing your draft.' : 'Review your draft and issue it to get a private link.'}
+      <a href="#profile">Add your logo and billing details</a></p>
   </section>`;
 }
 function searchBox(label) {
   return `<label class="search">${icon('search')}<input type="search" id="search" aria-label="${label}" placeholder="${label}"></label>`;
 }
 function invoices() {
-  const issued = state.invoices.filter(b => b.issued);
+  const issued = state.invoices.filter(b => b.issued && assetOf(b) === selectedAsset);
   const outstanding = issued.filter(b => b.outstandingStroops !== '0');
   const late = issued.filter(overdue);
-  return `${heading('Invoices', link('new', `${icon('plus')}New invoice`))}
+  return `${heading('Invoices', `<div class="actions"><select id="invoice-asset" aria-label="Invoice asset">${assetOptions(selectedAsset)}</select>${link('new', `${icon('plus')}New invoice`)}</div>`)}
     <div class="overview">
       ${[['Outstanding', 'time', outstanding], ['Received', 'received', issued.filter(b => b.payments.length)], ['Overdue', 'paper', late]].map(([label, symbol, bills]) =>
         `<button type="button" data-status="${label}" ${!state.invoices.length ? 'disabled' : ''}>
-          <span>${icon(symbol)}${label}</span><strong>${xlm(sum(bills, label === 'Received' ? 'receivedStroops' : 'outstandingStroops'))}</strong>
+          <span>${icon(symbol)}${label}</span><strong>${money(sum(bills, label === 'Received' ? 'receivedStroops' : 'outstandingStroops'), selectedAsset)}</strong>
           <small>${bills.length} invoice${bills.length === 1 ? '' : 's'}</small></button>`).join('')}
     </div>
-    ${syncLine(state.merchant)}${!issued.length ? onboarding() : ''}
+    ${syncLine(receiver(selectedAsset))}${!state.invoices.some(b => b.issued) ? onboarding() : ''}
     ${!state.invoices.length ? '' :
     `<div class="filters">${searchBox('Find a client or invoice')}
       <select id="filter" aria-label="Filter invoices">${['All invoices', 'Outstanding', 'Received', 'Overdue', 'Draft', 'Awaiting', 'Partial', 'Paid', 'Overpaid'].map(v => `<option>${v}</option>`).join('')}</select>
       <select id="sort" aria-label="Sort invoices"><option>Newest first</option><option>Due date</option><option>Largest balance</option></select></div>
-      <div class="stack list" id="results">${state.invoices.map(invoiceRow).join('')}</div>`}`;
+      <div class="stack list" id="results"></div>`}`;
 }
 function filter() {
   const q = $('#search').value.toLowerCase().trim();
@@ -228,7 +248,7 @@ function filter() {
     return;
   }
   const status = $('#filter').value;
-  const rows = state.invoices.filter(b => `${number(b)} ${b.customer}`.toLowerCase().includes(q) &&
+  const rows = state.invoices.filter(b => assetOf(b) === selectedAsset && `${number(b)} ${b.customer}`.toLowerCase().includes(q) &&
     (status === 'All invoices' || status === b.status || (status === 'Overdue' && overdue(b)) ||
      (status === 'Received' && b.payments.length) ||
      (status === 'Outstanding' && b.issued && b.outstandingStroops !== '0')));
@@ -237,14 +257,14 @@ function filter() {
     const balance = b => b.issued ? BigInt(b.outstandingStroops) : 0n;
     rows.sort((a, b) => balance(a) === balance(b) ? 0 : balance(a) > balance(b) ? -1 : 1);
   }
-  $('#results').innerHTML = rows.map(invoiceRow).join('') || empty('No matching invoices', 'Try a different client or status.');
+  $('#results').innerHTML = rows.map(invoiceRow).join('') || empty(`No matching ${selectedAsset} invoices`, 'Try another asset, client or status.');
 }
 
 function clientRow(c) {
   const open = state.invoices.filter(b => b.client === c.id && b.issued && b.outstandingStroops !== '0');
   return `<a class="row client-row" href="#client/${c.id}">${avatar(c.name)}
     <span class="row-main"><strong>${esc(c.name)}</strong><span class="client">${esc(c.email || 'No email')}</span></span>
-    <span class="money"><strong>${xlm(sum(open, 'outstandingStroops'))}</strong><span>${open.length} outstanding</span></span>
+    <span class="money"><strong>${totalsByAsset(open, 'outstandingStroops')}</strong><span>${open.length} outstanding</span></span>
     <span class="chevron">${icon('next')}</span></a>`;
 }
 function clients() {
@@ -270,27 +290,44 @@ function itemRow(item = { description: '', price: '', quantity: 1 }) {
   return `<div class="item">
     ${input('description','Description','required maxlength="120" placeholder="Design services"',item.description)}
     ${input('quantity','Qty','type="number" required min="1" max="1000000" step="1"',item.quantity)}
-    ${input('price','Price (XLM)','inputmode="decimal" required placeholder="0.00" maxlength="20"',item.price)}
+    ${input('price','Unit price','inputmode="decimal" required placeholder="0.00" maxlength="20"',item.price)}
     <button class="btn small ghost" type="button" aria-label="Remove item" data-action="remove">${icon('remove')}</button>
   </div>`;
 }
-function editor(bill, client) {
+function editor(bill, client, duplicate = false) {
   const selected = bill?.client || client;
   const date = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
   return `${back('invoices', 'Invoices')}<form data-form="draft" method="post" class="sheet">
-    <div class="spread"><h1>${bill ? `Edit ${number(bill)}` : 'New invoice'}</h1>${badge({status:'Draft'})}</div>
+    <div class="spread"><h1>${duplicate ? `Copy ${number(bill)}` : bill ? `Edit ${number(bill)}` : 'New invoice'}</h1>${badge({status:'Draft'})}</div>
+    <div class="spread draft-currency"><label>Invoice asset<select name="asset">${assetOptions(bill?.asset ?? selectedAsset)}</select></label>
+      <p class="subtle">All prices use one testnet asset. Changing asset doesn’t convert prices.</p></div>
     <div class="columns"><label>Bill to<select name="client" id="client">
       ${state.clients.map(c => `<option value="${c.id}" ${selected === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
       <option value="">+ New client</option></select></label>
-      ${input('dueDate','Due date','type="date" required',bill?.dueDate || date)}</div>
+      ${input('dueDate','Due date','type="date" required',duplicate ? nextDue(bill, date) : bill?.dueDate || date)}</div>
     <fieldset id="inline-client">${clientFields()}</fieldset>
     <h2 class="rule">Line items</h2>
     <div id="items">${bill ? bill.items.map(itemRow).join('') : itemRow()}</div>
     <div class="spread"><button type="button" class="btn small secondary" data-action="add">${icon('plus')}Add item</button>
       <strong id="total" aria-live="polite"></strong></div>
-    ${input('note','Note for the client (optional)','maxlength="300" placeholder="Payment terms or a short thank you"',bill?.note)}
+    ${extraFields(bill, state.profile, helpers)}
+    ${input('note','Note for the client (optional)','maxlength="300" placeholder="A short thank you"',bill?.note)}
     <div class="spread rule"><p class="subtle">${icon('lock')} Drafts stay private until issued.</p><button class="btn primary">Save draft${icon('arrow')}</button></div>
   </form>`;
+}
+function nextDue(bill, fallback) {
+  const interval = bill.extras?.interval;
+  if (!interval) return fallback;
+  const due = new Date(bill.dueDate);
+  if (interval === 'weekly') due.setUTCDate(due.getUTCDate() + 7);
+  else {
+    const day = due.getUTCDate();
+    due.setUTCMonth(due.getUTCMonth() + ({ monthly: 1, quarterly: 3, yearly: 12 })[interval], 1);
+    const last = new Date(due);
+    last.setUTCMonth(last.getUTCMonth() + 1, 0);
+    due.setUTCDate(Math.min(day, last.getUTCDate()));
+  }
+  return due.toISOString().slice(0, 10);
 }
 function updateEditor() {
   const inline = $('#inline-client');
@@ -300,68 +337,76 @@ function updateEditor() {
   try {
     const total = lines.reduce((n, row) => n + units(row.querySelector('[name=price]').value || '0') *
       BigInt(row.querySelector('[name=quantity]').value), 0n);
-    $('#total').textContent = `Total: ${xlm(total)}`;
-  } catch { $('#total').textContent = 'Check quantity and price'; }
+    const form = inline.form;
+    $('#total').textContent = `Total: ${money(adjustedTotal(form, total), form.elements.asset.value)}`;
+  } catch { $('#total').textContent = 'Check prices, quantities and rates'; }
 }
 
 function receipt(p, payout = false) {
+  const m = receiver(assetOf(p));
   const parties = payout
-    ? `<dt>From receiver</dt><dd>${esc(state.merchant.receiver)}</dd><dt>To owner</dt><dd>${esc(state.merchant.owner)}</dd>`
+    ? `<dt>From receiver</dt><dd>${esc(m.receiver)}</dd><dt>To owner</dt><dd>${esc(m.owner)}</dd>`
     : `<dt>From</dt><dd>${esc(p.payer)}</dd>`;
-  return `<article class="transfer"><div class="spread"><strong>${icon('check')}${xlm(p.amount)} ${payout ? 'collected' : 'received'}</strong>
+  return `<article class="transfer"><div class="spread"><strong>${icon('check')}${money(p.amount, p.asset)} ${payout ? 'collected' : 'received'}</strong>
     <a target="_blank" rel="noreferrer" class="txlink" href="https://stellar.expert/explorer/testnet/tx/${p.txHash}">Stellar Expert ${icon('external')}</a></div>
     <p class="subtle">Ledger ${p.ledger} · ${esc(new Date(p.time).toLocaleString())}</p>
     <details><summary>Transfer details</summary><dl>
-      ${parties}<dt>Transaction</dt><dd>${p.txHash}</dd><dt>Event ID</dt><dd>${esc(p.eventId)}</dd>
+      ${parties}<dt>Transaction</dt><dd>${code(p.txHash, 'Copy transaction')}</dd><dt>Event ID</dt><dd>${esc(p.eventId)}</dd>
     </dl></details></article>`;
 }
 function receipts() {
   const records = state.invoices.flatMap(b => b.payments.map(p => ({ b, p }))).sort((a, b) => b.p.ledger - a.p.ledger);
   return `${heading('Receipts')}${records.length ? `<div class="summary-band"><span>Confirmed payments · ${records.length}</span>
-    <strong>${xlm(sum(state.invoices, 'receivedStroops'))}</strong></div>` : ''}${syncLine(state.merchant)}<div class="stack">
+    <strong>${totalsByAsset(records.map(r => r.p), 'amount')}</strong></div>` : ''}
+    ${Object.values(state.receivers ?? { XLM:state.merchant }).map(syncLine).join('')}<div class="stack">
     ${records.map(({ b, p }) => `<section class="sheet"><a class="receipt-link" href="#invoice/${b.key}">${avatar(b.customer)}<b>${esc(b.customer)} · ${number(b)}</b>${icon('next')}</a>${receipt(p)}</section>`).join('') ||
-    empty('No confirmed transfers', 'After an invoice receives test XLM, you’ll see the amount and Stellar transaction here.', link('invoices', 'View invoices'))}
+    empty('No confirmed transfers', 'After an invoice receives a payment, you’ll see the amount and Stellar transaction here.', link('invoices', 'View invoices'))}
     ${state.unmatched.length ? `<h2>Unmatched transfers</h2>${state.unmatched.map(e => `<div class="sheet">${esc(e.reason)} · Ledger ${e.ledger}
       <a href="https://stellar.expert/explorer/testnet/tx/${e.txHash}" target="_blank" rel="noreferrer">${e.txHash}</a></div>`).join('')}` : ''}
   </div>`;
 }
 
 function invoiceView(b) {
-  const m = state.merchant;
+  const asset = assetOf(b);
+  const m = receiver(asset);
+  const format = n => money(n, asset);
   const url = !payment && b.token ? `${state.origin}/pay/${b.token}` : '';
   const paid = b.outstandingStroops === '0';
   const actions = b.issued ? `<p class="subtle">Anyone with this link can view the invoice. Share it only with your client.</p>
     <a class="btn primary" href="${url}" target="_blank" rel="noreferrer">Open checkout ${icon('external')}</a>${copy(url, 'Copy checkout link')}` :
     `<p class="subtle">Review the client and amount. Issuing locks the invoice and creates a private checkout link.</p>
-    ${m.receiver ? '<button class="btn primary" data-action="issue">Issue invoice</button>' : link('settlement', 'Connect settlement to issue')}
+    ${m.receiver ? '<button class="btn primary" data-action="issue">Issue invoice</button>' : link(`settlement/${asset}`, `Enable ${asset} payments`)}
     <a class="btn ghost" href="#edit/${b.key}">Edit draft</a>`;
   const title = !b.issued ? 'Review draft' : !payment ? 'Private checkout' : paid ? 'No balance due' : 'Payment details';
   return `${payment ? `<div class="checkout-title">${icon('lock')} Private invoice</div>` : back('invoices', 'Invoices')}
     <div class="split invoice-layout">
     <article class="sheet document">
-      <div class="spread"><div><p class="eyebrow">${avatar(m.name)}${esc(m.name)}</p><h1>${number(b)}</h1></div>${badge(b)}</div>
+      <div class="spread"><div>${brandHeader({ ...b, merchantName: m.name }, helpers)}<h1>${number(b)}</h1></div>${badge(b)}</div>
       <div class="spread"><div><small>Bill to</small><h2>${esc(b.customer)}</h2></div>
         <div><small>${overdue(b) ? 'Overdue since' : 'Due date'}</small><strong>${dueDate(b)}</strong></div></div>
-      <div class="lines"><div class="subtle"><span>Description</span><span>Amount</span></div>${b.items.map(item => `<div><span>${esc(item.description)}<small>${item.quantity} × ${xlm(units(item.price))}</small></span>
-        <strong>${xlm(units(item.price) * BigInt(item.quantity))}</strong></div>`).join('')}</div>
-      <div class="amountgrid">${b.issued ? `<div class="metric"><span>Invoice total</span><strong>${xlm(b.dueStroops)}</strong></div>
-        <div class="metric"><span>Received</span><strong>${xlm(b.receivedStroops)}</strong></div>` : ''}
-        <div class="metric total"><span>${b.issued ? 'Outstanding' : 'Draft total'}</span><strong>${xlm(b.issued ? b.outstandingStroops : b.dueStroops)}</strong></div>
+      <div class="lines"><div class="subtle"><span>Description</span><span>Amount</span></div>${b.items.map(item => `<div><span>${esc(item.description)}<small>${item.quantity} × ${format(units(item.price))}</small></span>
+        <strong>${format(units(item.price) * BigInt(item.quantity))}</strong></div>`).join('')}</div>
+      <div class="amountgrid">${adjustments(b, helpers)}${b.issued ? `<div class="metric"><span>Invoice total</span><strong>${format(b.dueStroops)}</strong></div>
+        <div class="metric"><span>Received</span><strong>${format(b.receivedStroops)}</strong></div>` : ''}
+        <div class="metric total"><span>${b.issued ? 'Outstanding' : 'Draft total'}</span><strong>${format(b.issued ? b.outstandingStroops : b.dueStroops)}</strong></div>
       </div>
-      ${b.overpaidStroops !== '0' ? `<div class="warning">Overpaid by ${xlm(b.overpaidStroops)}. Contact the merchant before taking further action.</div>` : ''}
+      ${b.overpaidStroops !== '0' ? `<div class="warning">Overpaid by ${format(b.overpaidStroops)}. Review the excess before taking further action.</div>` : ''}
+      ${invoiceNotes(b, helpers)}
       ${b.note ? `<p><small>Note</small>${esc(b.note)}</p>` : ''}
-      <p class="warning">Stellar testnet only. Do not send real funds. Only the merchant’s payout account can collect test XLM.</p>
+      <p class="warning">Stellar testnet only. Do not send real funds. Only the merchant’s payout account can collect test ${asset}. ${asset === 'USDC' ? 'USDC is experimental. Never send XLM to this address.' : ''}</p>
       ${b.payments.length ? `<h2>Payment receipts</h2>${b.payments.map(p => receipt(p)).join('')}` : ''}
       <button class="btn ghost small" data-action="print">${icon('paper')}Print / PDF</button>
     </article>
     <aside class="sheet payment-tools">
       <h2>${title}</h2>
-      ${!payment ? actions : ''}
+      ${!payment ? `${actions}<a class="btn secondary" href="#duplicate/${b.key}">${icon('copy')}${b.extras?.interval ? `Next ${b.extras.interval} draft` : 'Duplicate as draft'}</a>
+        ${reminder(state, b, helpers)}` : ''}
       ${b.issued ? `${syncLine(m)}
         <div><strong>Invoice address</strong>${code(b.destination, 'Copy address')}</div>
         <details><summary>Settlement details</summary><dl><dt>Issued</dt><dd>${esc(b.issued)}</dd>
           <dt>Invoice ID</dt><dd>${b.id}</dd><dt>Receiver</dt><dd>${m.receiver}</dd><dt>Fixed payout</dt><dd>${m.owner}</dd>
-          <dt>XLM contract</dt><dd>${state.sac}</dd></dl></details>` : ''}
+          <dt>${asset} contract</dt><dd>${assets[asset].contract}</dd>
+          ${assets[asset].issuer ? `<dt>Testnet issuer</dt><dd>${assets[asset].issuer}</dd>` : ''}</dl></details>` : ''}
       ${payment && (!stale(m) || wallet.unresolved()) ? wallet.panel() : ''}
       ${payment && !paid && !wallet.unresolved() ? payerGuide(b, m) : ''}
     </aside></div>`;
@@ -378,12 +423,18 @@ function payerGuide(b, merchant) {
       <p>If submission times out, look up the original transaction before retrying. A receipt appears after confirmation.</p></details>`;
 }
 function settlement() {
-  const m = state.merchant;
-  const deploy = `${cli} contract deploy --network testnet --source merchant --wasm target/wasm32v1-none/release/matchline_settlement.wasm --optimize=false -- --owner "$(${cli} keys address merchant)" --asset ${state.sac} --workspace ${m.id}`;
-  return `${heading('Settlement')}<div class="split settlement">
+  const asset = selectedAsset;
+  const m = receiver(asset);
+  const payouts = state.payouts.filter(p => assetOf(p) === asset);
+  const deploy = `${cli} contract deploy --network testnet --source merchant --wasm target/wasm32v1-none/release/matchline_settlement.wasm --optimize=false -- --owner "$(${cli} keys address merchant)" --asset ${assets[asset].contract} --workspace ${m.id}`;
+  return `${heading('Settlement', `<div class="asset-toggle">${Object.keys(assets).map(a =>
+    `<a href="#settlement/${a}" ${asset === a ? 'aria-current="page"' : ''}>${a}${receiver(a).receiver ? icon('check') : ''}</a>`).join('')}</div>`)}
+    ${asset === 'USDC' ? `<p class="warning asset-warning">Experimental · Test USDC requires an authorized trustline for Circle’s testnet issuer.
+      Use test XLM for network fees only. Never pay a USDC invoice in XLM.</p>` : ''}
+    <div class="split settlement">
     <section class="sheet">
     ${m.receiver ? `<h2>Verified receiver</h2>${syncLine(m)}
-      <p>Test XLM received here can only be collected by the fixed payout account. This includes any unmatched funds.</p>
+      <p>Only the fixed payout account can collect test ${asset}, including unmatched ${asset}. This address cannot pay out other assets.</p>
       <div>Receiver${code(m.receiver)}</div><div>Payout account${code(m.owner)}</div>
       </section><aside class="sheet">
       ${wallet.panel()}
@@ -392,21 +443,22 @@ function settlement() {
       </aside></div><section class="sheet payouts">
       <h2>Payout history</h2>
       <p class="subtle">Confirmed transfers from this receiver to your payout account since tracking began. This is not the available balance.</p>
-      ${state.payouts.length ? state.payouts.map(p => receipt(p, true)).join('') : '<p>No confirmed payouts recorded.</p>'}</section>` :
-    `<h2>Connect your own receiver</h2><p>Each invoice has a unique address. All payments arrive in one contract for this workspace.</p>
+      ${payouts.length ? payouts.map(p => receipt(p, true)).join('') : '<p>No confirmed payouts recorded.</p>'}</section>` :
+    `<h2>Enable ${asset} payments</h2><p>Each invoice gets its own address. Payments in test ${asset} go to one receiver controlled by your wallet.</p>
      <ul class="steps">
        <li>${icon('wallet')}<div><strong>Choose a payout account</strong><p>Use a funded Stellar testnet account you control. You can’t change it later.</p></div></li>
        <li>${icon('lock')}<div><strong>Review before signing</strong><p>Check the owner and network. Matchline never needs your secret key.</p></div></li>
        <li>${icon('paper')}<div><strong>Issue your first invoice</strong><p>Once your receiver is verified, you can share private checkout links.</p></div></li>
      </ul></section><aside class="sheet">
      ${wallet.panel()}
-     ${wallet.unresolved() ? '' : `<details class="cli"><summary>Use Stellar CLI or link an existing receiver</summary>
+     ${wallet.unresolved() ? '' : `<details class="cli"><summary>Advanced: Stellar CLI or existing receiver</summary>
      <details><summary>1. Build the settlement contract</summary><p>From the Matchline source directory, use Stellar CLI 30.0.1 and Rust 1.99.1 with the wasm32v1-none target.</p>
       ${code('stellar contract build --locked --package matchline-settlement')}<p>Expected WASM hash: <code>${state.settlementHash}</code></p></details>
      <details><summary>2. Deploy on Stellar testnet</summary>
       <p>Use a funded disposable identity named <b>merchant</b> in <code>.local/testnet-platform</code>. This command signs and deploys a new contract. Run it only after reviewing and approving this testnet action.</p>
       ${code(deploy, 'Copy deploy command')}<p>Workspace ID: <code>${m.id}</code></p></details>
      <form method="post" data-form="settlement"><h2>3. Verify and link</h2>
+       <input type="hidden" name="asset" value="${asset}">
        ${input('owner', 'Public payout account', 'required placeholder="G..." maxlength="56" pattern="G[A-Z2-7]{55}"')}
        ${input('receiver', 'Deployed contract', 'required placeholder="C..." maxlength="56" pattern="C[A-Z2-7]{55}"')}
        <p class="warning">This binding is permanent. Use testnet public addresses only. Never paste a secret key.</p>
@@ -421,15 +473,22 @@ function render() {
   const sameRoute = main.dataset.route === location.hash;
   main.dataset.route = location.hash;
   const merchant = !payment && state?.merchant;
+  if (merchant) {
+    selectedAsset ??= state.profile?.preferredAsset ?? 'XLM';
+    if (page === 'settlement' && Object.hasOwn(assets, key)) selectedAsset = key;
+  }
   const home = !payment && !state && (!page || Object.hasOwn(sections, page));
   main.removeAttribute('aria-busy');
   $('nav').setAttribute('aria-label', merchant ? 'Workspace' : 'Main');
   $('nav').id = 'navigation';
-  $('nav').innerHTML = merchant ? ['Invoices','Clients','Receipts','Settlement'].map((label, i) => {
-    const active = ({ invoice: 'invoices', edit: 'invoices', new: 'invoices', client: 'clients' })[page] || page || 'invoices';
-    return `<a href="#${label.toLowerCase()}" ${active === label.toLowerCase() ? 'aria-current="page"' : ''}>${icon(['paper','people','check','wallet'][i])}${label}</a>`;
+  $('nav').innerHTML = merchant ? ['Overview','Invoices','Clients','Receipts','Settlement'].map((label, i) => {
+    const active = ({ invoice: 'invoices', edit: 'invoices', new: 'invoices', duplicate: 'invoices', client: 'clients' })[page] || page || 'overview';
+    return `<a href="#${label.toLowerCase()}" ${active === label.toLowerCase() ? 'aria-current="page"' : ''}>${icon(['overview','paper','people','check','wallet'][i])}${label}</a>`;
   }).join('') : home ? navigation : '';
-  $('#account').innerHTML = merchant ? `<button class="btn ghost small" aria-label="Sign out" data-action="logout">${icon('logout')}<span>Sign out</span></button>` :
+  const count = merchant ? unreadIds(state).length : 0;
+  $('#account').innerHTML = merchant ? `<a href="#activity" class="icon-btn activity-button" ${page === 'activity' ? 'aria-current="page"' : ''} aria-label="Activity, ${count} unread" title="Activity and reminders">${icon('bell')}${count ? `<b>${count > 99 ? '99+' : count}</b>` : ''}</a>
+    <a href="#profile" class="icon-btn" ${page === 'profile' ? 'aria-current="page"' : ''} aria-label="Business profile" title="Business profile">${icon('profile')}</a>
+    <button class="btn ghost small" aria-label="Sign out" data-action="logout">${icon('logout')}<span>Sign out</span></button>` :
     home ? `<a href="#login">Sign in</a>${link('signup', 'Get started')}<button type="button" class="icon-btn menu" aria-controls="navigation" aria-expanded="false" aria-label="Menu" data-action="menu">${icon('menu')}</button>` :
     payment ? '' : page === 'signup' ? '<a class="btn ghost small" href="#login">Sign in</a>' : link('signup', 'Get started');
   $('nav').classList.remove('open');
@@ -439,15 +498,27 @@ function render() {
   else if (!state) main.innerHTML = accountView(page === 'signup');
   else {
     const bill = state.invoices.find(b => b.key === key);
-    if (page === 'clients') main.innerHTML = clients();
+    if (page === 'profile') {
+      main.innerHTML = `${back('overview','Overview')}${profileForm(state.profile, helpers)}`;
+      bindProfile($('[data-form=profile]'));
+    } else if (page === 'activity') main.innerHTML = activity(state, helpers, key);
+    else if (page === 'clients') main.innerHTML = clients();
     else if (page === 'client') main.innerHTML = clientForm(state.clients.find(c => c.id === key));
     else if (page === 'receipts') main.innerHTML = receipts();
     else if (page === 'settlement') main.innerHTML = settlement();
-    else if (page === 'invoice' && bill) main.innerHTML = invoiceView(bill);
-    else if (page === 'new' || (page === 'edit' && bill && !bill.issued)) {
-      main.innerHTML = editor(page === 'edit' ? bill : null, key);
+    else if (page === 'invoice' && bill) {
+      selectedAsset = assetOf(bill);
+      main.innerHTML = invoiceView(bill);
+    } else if (page === 'new' || (bill && (page === 'duplicate' || (page === 'edit' && !bill.issued)))) {
+      main.innerHTML = editor(page === 'new' ? null : bill, key, page === 'duplicate');
       updateEditor();
-    } else main.innerHTML = invoices();
+    } else if (page === 'invoices') {
+      main.innerHTML = invoices();
+      if ($('#filter')) {
+        if ([...$('#filter').options].some(opt => opt.value === key)) $('#filter').value = key;
+        filter();
+      }
+    } else main.innerHTML = overview(state, helpers, selectedAsset, period);
   }
   document.title = `${home ? 'Invoices and payment tracking on Stellar testnet' : $('h1')?.innerText.replaceAll('\n', ' ') || 'Workspace'} · Matchline`;
   if (sameRoute && filters.length && $('#search')) {
@@ -459,6 +530,7 @@ function render() {
 }
 async function reload() {
   state = await api(endpoint);
+  if (!state) selectedAsset = undefined;
   render();
 }
 function go(page) {
@@ -499,7 +571,14 @@ document.addEventListener('submit', event => {
     if (action === 'login' || action === 'signup') {
       await post('/' + action, values);
       await reload();
-      go('invoices');
+      go('overview');
+    } else if (action === 'profile') {
+      const profile = await readProfile(form);
+      await post('/profile', profile);
+      selectedAsset = profile.preferredAsset;
+      await reload();
+      go('overview');
+      toast('Business profile saved');
     } else if (action === 'client') {
       await post('/clients' + (id ? '/' + id : ''), values);
       await reload();
@@ -511,6 +590,7 @@ document.addEventListener('submit', event => {
       }));
       const saved = await post('/drafts' + (page === 'edit' ? '/' + id : ''), {
         client: values.client, name: values.name, email: values.email, items, dueDate: values.dueDate, note: values.note,
+        asset: values.asset, extras: readExtras(form),
       });
       await reload();
       go('invoice/' + saved.key);
@@ -521,6 +601,14 @@ document.addEventListener('submit', event => {
       toast('Receiver verified');
     }
   });
+});
+document.addEventListener('change', event => {
+  const { id, value } = event.target;
+  if (id === 'overview-period') period = value;
+  else if (id === 'overview-asset' || id === 'invoice-asset') selectedAsset = value;
+  else return;
+  render();
+  document.getElementById(id)?.focus({ preventScroll: true });
 });
 document.addEventListener('input', event => {
   if (event.target.closest('[data-form=draft]')) updateEditor();
@@ -540,6 +628,7 @@ document.addEventListener('click', event => {
   if (!button || button.id === 'theme' || (button.form && button.type === 'submit')) return;
   if (button.dataset.wallet) return void run(button, () => wallet.act(button.dataset.wallet));
   const action = button.dataset.action;
+  if (action === 'export') return downloadCSV(state, selectedAsset);
   if (action === 'reveal') {
     const field = $('input[name=password]');
     field.type = field.type === 'password' ? 'text' : 'password';
@@ -567,13 +656,30 @@ document.addEventListener('click', event => {
   }
   if (action === 'print') return window.print();
   void run(button, async () => {
-    if (button.dataset.copy) {
+    if (action === 'read-all' || button.dataset.ack || button.dataset.unack) {
+      const ids = action === 'read-all' ? unreadIds(state) : [button.dataset.ack || button.dataset.unack];
+      for (let i = 0; i < ids.length; i += 100) {
+        await post('/acknowledge', { ids: ids.slice(i, i + 100), read: !button.dataset.unack });
+      }
+      await reload();
+      toast(button.dataset.unack ? 'Marked unread' : 'Activity updated');
+    } else if (button.dataset.copy) {
+      const preview = button.closest('.reminder-preview');
+      if (preview) {
+        const latest = await api('/session');
+        const bill = latest?.invoices.find(b => b.key === preview.dataset.invoice);
+        if (!bill || latest.merchant.id !== state.merchant.id || reminderText(latest, bill, helpers) !== button.dataset.copy) {
+          await reload();
+          throw Error('The payment information changed or is delayed. Review the latest balance before sharing.');
+        }
+      }
       try { await navigator.clipboard.writeText(button.dataset.copy); toast('Copied'); }
       catch { window.prompt('Copy this value:', button.dataset.copy); }
     } else if (action === 'logout') {
       await post('/logout', {});
       wallet.reset();
       state = null;
+      selectedAsset = undefined;
       render();
       go('login');
     } else if (action === 'issue') {
@@ -584,9 +690,13 @@ document.addEventListener('click', event => {
       toast('Invoice issued. Copy its checkout link.');
     } else if (action === 'refresh') {
       if (payment) await api(`${endpoint}?check=1`);
-      else await post('/refresh', {});
+      else {
+        const asset = button.closest('.sync')?.dataset.asset ?? button.dataset.asset;
+        const codes = asset ? [asset] : Object.keys(assets).filter(a => receiver(a).receiver);
+        for (const code of codes) await post('/refresh', { asset: code });
+      }
       await reload();
-      toast(stale(state.merchant) ? 'Waiting for testnet' : 'Balance refreshed');
+      toast($('.sync.delayed') ? 'Waiting for testnet' : 'Balance refreshed');
     } else if (action === 'retry') await reload();
   });
 });
@@ -624,19 +734,26 @@ async function tick() {
     if ($('form:not(details form)') || $('details[open] form')) return;
     const changed = JSON.stringify(previous.invoices ?? previous.invoice) !== JSON.stringify(next.invoices ?? next.invoice);
     const payoutChanged = JSON.stringify(previous.payouts) !== JSON.stringify(next.payouts);
+    const feeds = s => Object.values(s.receivers ?? [s.merchant]).map(m => [m.receiver, m.stale]);
+    const activityChanged = JSON.stringify([previous.unmatched, previous.acknowledged, feeds(previous)]) !==
+      JSON.stringify([next.unmatched, next.acknowledged, feeds(next)]);
     state = next;
-    const staleChanged = $('.sync') && $('.sync').classList.contains('delayed') !== Boolean(stale(next.merchant));
-    if (changed || payoutChanged || previous.merchant.receiver !== next.merchant.receiver || staleChanged) {
+    const staleChanged = [...document.querySelectorAll('.sync')].some(el =>
+      el.classList.contains('delayed') !== Boolean(stale(receiver(el.dataset.asset))));
+    const countChanged = !payment && $('.activity-button')?.getAttribute('aria-label') !== `Activity, ${unreadIds(next).length} unread`;
+    if (changed || payoutChanged || activityChanged || staleChanged || countChanged) {
       const open = [...main.querySelectorAll('details')].map(el => el.open);
       render();
       main.querySelectorAll('details').forEach((el, i) => { if (open[i]) el.open = true; });
       if (payoutChanged) toast('Payout history updated');
       else if (changed) toast('Invoice balances updated');
-    } else if ($('.sync')) $('.sync').outerHTML = syncLine(next.merchant);
+    } else document.querySelectorAll('.sync').forEach(el => {
+      el.outerHTML = syncLine(receiver(el.dataset.asset));
+    });
   } catch {
-    if (state === previous && previous.merchant.receiver) {
-      previous.merchant.stale = 1;
-      if (!$('form')) render();
+    if (state === previous) {
+      for (const m of Object.values(previous.receivers ?? [previous.merchant])) if (m.receiver) m.stale = 1;
+      if (!$('form:not(details form)') && !$('details[open] form')) render();
       notice('Connection lost. Showing the last verified balances.');
     }
   } finally { refreshing = false; }

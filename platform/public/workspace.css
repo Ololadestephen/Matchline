@@ -11,6 +11,23 @@ body:not(.home) .sky::after { background: linear-gradient(transparent, var(--pag
 .merchant nav a:hover { background: var(--paper); }
 .merchant nav [aria-current=page], .merchant nav [aria-current=page]:hover { background: var(--primary); color: var(--on-primary); }
 .merchant nav .icon { width: 17px; }
+.merchant .utilities, .merchant #account { gap: 6px; }
+.merchant .network { margin-right: 8px; }
+.merchant #account a[aria-current] { background: var(--primary); color: var(--on-primary); }
+.activity-button { position: relative; }
+.activity-button b {
+  position: absolute; top: 0; right: -1px; color: white; background: #a14128;
+  padding: 3px 5px; font-size: 11px; line-height: 1; border-radius: 20px; min-width: 17px;
+}
+.asset-toggle { display: flex; padding: 4px; background: var(--glass); border: 1px solid var(--line); border-radius: 40px; }
+.asset-toggle a { display: flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 30px; font-weight: 600; text-decoration: none; font-size: 14px; }
+.asset-toggle [aria-current] { color: var(--on-primary); background: var(--primary); }
+.asset-warning { margin-bottom: 20px; }
+#invoice-asset { background: var(--paper); width: auto; border-radius: 30px; font-size: 15px; }
+.draft-currency { padding: 15px 20px; background: var(--mist); border-radius: 14px; }
+.draft-currency label { flex: 1 1 145px; }
+.draft-currency p { flex: 3 1 220px; }
+.setup p a { font-weight: 600; color: var(--accent); }
 .entry main { padding-top: 24px; }
 .entry .sky { height: max(100%, 860px); }
 .entry .sky::after { background: linear-gradient(transparent 80%, var(--page)); }
@@ -170,14 +187,14 @@ dd { margin: 3px 0 12px; overflow-wrap: anywhere; font-size: 14px; }
 .cli p { margin-top: 12px; }
 code { font-size: .9em; overflow-wrap: anywhere; }
 button:focus-visible { outline-offset: 2px; }
-@media (max-width: 1160px) {
+@media (max-width: 1300px) {
   .merchant nav a { padding-inline: 10px; }
   .merchant .bar { gap: 8px; }
   .merchant .utilities { gap: 8px; }
   .merchant #account .btn { width: 40px; padding: 0; }
   .merchant #account .btn span { display: none; }
 }
-@media (max-width: 975px) {
+@media (max-width: 1100px) {
   .split { grid-template-columns: minmax(0, 1fr); }
   main:has(.split) { max-width: 730px; }
   .merchant .bar { width: calc(100% - 36px); flex-wrap: wrap; gap: 9px; height: auto; padding: 12px 0; }
@@ -222,7 +239,11 @@ button:focus-visible { outline-offset: 2px; }
 }
 @media (max-width: 565px) {
   .merchant .bar { width: calc(100% - 24px); }
-  .merchant nav a { padding: 8px; font-size: 13px; }
+  .merchant nav a { padding: 9px 6px; font-size: 13px; }
+  .merchant .network { display: none; }
+  .merchant .utilities, .merchant #account { gap: 1px; }
+  .merchant .bar { gap: 6px; }
+  .merchant .heading .eyebrow::after { content: 'Testnet'; color: var(--accent); font-size: 12px; border-radius: 12px; padding: 1px 8px; background: var(--glass); }
   .merchant nav .icon, .network .icon { display: none; }
   .merchant .network, .checkout .network { font-size: 12px; }
   .merchant .utilities, .checkout .utilities { gap: 4px; }
@@ -232,7 +253,9 @@ button:focus-visible { outline-offset: 2px; }
 @media (max-width: 365px) {
   .merchant .brand { font-size: 23px; }
   .merchant .network { font-size: 11px; }
-  .merchant nav a { padding: 7px 4px; }
+  .merchant nav { gap: 0; }
+  .merchant nav a { padding: 7px 3px; font-size: 12px; }
+  .merchant .icon-btn, .merchant #account .btn { width: 36px; }
   .merchant .heading h1 { font-size: 42px; }
 }
 @media print {
