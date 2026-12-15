@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { Address, Contract, Networks, StrKey, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import { sac } from '../invoices.mjs';
@@ -109,4 +112,102 @@ test('offline: verify receiver bindings and allocate independent payments only t
   await assert.rejects(ledger.refresh(first), /Cannot confirm/);
   assert.equal(store.checkout(linkB.token).merchant.stale, 1);
   assert.equal(store.checkout(linkB.token).invoice.status, 'Paid');
+});
+
+test('offline: two owners collect separately without reopening paid invoices, even after restart', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'matchline-payouts-'));
+  const file = join(dir, 'test.sqlite');
+  let store = new Platform(file);
+  t.after(() => {
+    store.db.close();
+    rmSync(dir, { recursive: true });
+  });
+  const tenants = await Promise.all([1, 2].map(async n => {
+    const login = `merchant-${n}`;
+    const id = store.identify(await store.authenticate({ name: login, login, password: randomUUID() }, true));
+    return { id, owner: account(n), receiver: contract(n), events: [] as Transfer[] };
+  }));
+  const [alice, bob] = tenants;
+  let tip = 100;
+  let status = 'SUCCESS';
+  const address = (value: string) => new Address(value).toScVal().toXdr('base64');
+  const read: Read = async (method, params = {}) => {
+    switch (method) {
+      case 'getNetwork': return { passphrase: Networks.TESTNET, protocolVersion: 30 };
+      case 'getHealth': return { latestLedger: tip, oldestLedger: 1, status: 'healthy' };
+      case 'getLedgers': return { ledgers: [{ sequence: params.startLedger, hash: hash(String(params.startLedger)) }] };
+      case 'getLedgerEntries': return {
+        latestLedger: tip,
+        entries: tenants.map(m => instance(m.receiver, m.owner, m.id)).filter(e => e.key === (params.keys as string[])[0]),
+      };
+      case 'getTransaction': return { txHash: params.hash, ledger: tip, status };
+      case 'getEvents': {
+        const [{ topics }] = params.filters as { topics: string[][] }[];
+        const tenant = tenants.find(m => address(m.receiver) === topics[0][2]);
+        assert.ok(tenant);
+        assert.deepEqual(topics[1], [topics[0][0], address(tenant.receiver), address(tenant.owner), '*']);
+        return {
+          latestLedger: tip, oldestLedger: 1, events: tenant.events,
+          cursor: `${((BigInt(tip + 1) << 32n) - 1n).toString().padStart(19, '0')}-4294967295`,
+        };
+      }
+      default: throw Error(method);
+    }
+  };
+  let ledger = new Ledger(store, read);
+  function event(from: string, to: string, value: xdr.ScVal, index = 0): Transfer {
+    return {
+      type: 'contract', contractId: sac, ledger: tip, ledgerClosedAt: new Date().toISOString(),
+      txHash: hash(`offline-${tip}-${index}`),
+      id: `${((BigInt(tip) << 32n) + BigInt(index)).toString().padStart(19, '0')}-0000000000`,
+      topic: [nativeToScVal('transfer', { type: 'symbol' }).toXdr('base64'), address(from), address(to),
+        nativeToScVal('native').toXdr('base64')],
+      value: value.toXdr('base64'),
+    };
+  }
+  const issued = [];
+  for (const tenant of tenants) {
+    await ledger.connect(tenant.id, tenant);
+    const draft = store.saveDraft(tenant.id, { client: '', name: 'Studio', dueDate: '2028-12-15',
+      items: [{ description: 'Test work', quantity: 1, price: '5' }] });
+    const { version } = store.workspace(tenant.id).invoices[0];
+    const { token } = await ledger.issue(tenant.id, draft.key, version);
+    issued.push({ token, invoiceId: store.checkout(token).invoice.id! });
+  }
+  tip++;
+  for (const [index, tenant] of tenants.entries()) {
+    tenant.events = [event(account(10 + index), tenant.receiver,
+      nativeToScVal({ amount: 50000000n, to_muxed_id: BigInt(issued[index].invoiceId) },
+        { type: { amount: ['symbol', 'i128'], to_muxed_id: ['symbol', 'u64'] } }), index)];
+    await ledger.refresh(tenant.id);
+  }
+  tip++;
+  const amount = nativeToScVal(50000000n, { type: 'i128' });
+  const payout = event(alice.receiver, alice.owner, amount);
+  alice.events = [payout, payout];
+  status = 'PENDING';
+  await assert.rejects(ledger.refresh(alice.id), /Cannot confirm/);
+  assert.equal(store.workspace(alice.id).payouts.length, 0);
+  status = 'SUCCESS';
+  await ledger.refresh(alice.id);
+  assert.equal(store.workspace(bob.id).payouts.length, 0);
+  store.db.close();
+  store = new Platform(file);
+  ledger = new Ledger(store, read);
+  assert.equal(store.workspace(alice.id).payouts.length, 1);
+  assert.equal(store.workspace(alice.id).payouts[0].amount, '50000000');
+  assert.equal(store.workspace(alice.id).unmatched.length, 0);
+  assert.ok(!JSON.stringify(store.checkout(issued[0].token)).includes(payout.txHash));
+
+  tip++;
+  bob.events = [event(bob.receiver, alice.owner, amount), event(bob.receiver, bob.owner, amount, 1)];
+  await ledger.refresh(bob.id);
+  assert.equal(store.workspace(bob.id).unmatched.length, 1);
+  assert.deepEqual(store.workspace(bob.id).payouts.map(p => p.txHash), [bob.events[1].txHash]);
+  for (const tenant of tenants) {
+    const bill = store.workspace(tenant.id).invoices[0];
+    assert.equal(bill.status, 'Paid');
+    assert.equal(bill.receivedStroops, '50000000');
+    assert.equal(bill.payments.length, 1);
+  }
 });

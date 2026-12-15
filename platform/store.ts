@@ -211,11 +211,14 @@ export class Platform {
     const { hash, revision, ...merchant } = this.merchant(id);
     const clients = this.db.prepare('SELECT id,name,email FROM clients WHERE merchant=? ORDER BY name COLLATE NOCASE').all(id) as Client[];
     const unmatched = this.db.prepare(`SELECT eventId,ledger,txHash,reason FROM transfers
-      WHERE merchant=? AND bill IS NULL ORDER BY ledger DESC`).all(id);
+      WHERE merchant=? AND reason IS NOT NULL ORDER BY ledger DESC`).all(id);
+    const payouts = this.db.prepare(`SELECT eventId,ledger,txHash,time,amount FROM transfers
+      WHERE merchant=? AND bill IS NULL AND reason IS NULL AND amount IS NOT NULL
+      ORDER BY ledger DESC,eventId DESC`).all(id);
     const invoices = this.bills(id).map(bill => ({
       ...this.view(id, bill), version: bill.issued ? null : draftVersion(bill),
     }));
-    return { merchant, clients, invoices, unmatched };
+    return { merchant, clients, invoices, unmatched, payouts };
   }
 
   checkout(token: string) {

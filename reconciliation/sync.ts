@@ -41,10 +41,12 @@ function through(ledger: number) {
   return ((BigInt(ledger) << 32n) | 0xffffffffn).toString().padStart(19, '0') + '-4294967295';
 }
 
-async function scanWindow(read: Read, receiver: string, start: number, end: number) {
+async function scanWindow(read: Read, receiver: string, start: number, end: number, owner?: string) {
   const transfer = nativeToScVal('transfer', { type: 'symbol' }).toXdr('base64');
-  const recipient = new Address(receiver).toScVal().toXdr('base64');
-  const filters = [{ type: 'contract', contractIds: [sac], topics: [[transfer, '*', recipient, '*']] }];
+  const contract = new Address(receiver).toScVal().toXdr('base64');
+  const topics = [[transfer, '*', contract, '*']];
+  if (owner) topics.push([transfer, contract, new Address(owner).toScVal().toXdr('base64'), '*']);
+  const filters = [{ type: 'contract', contractIds: [sac], topics }];
   const events: Transfer[] = [];
   let cursor = '';
   const limit = 100;
@@ -83,11 +85,11 @@ async function scanWindow(read: Read, receiver: string, start: number, end: numb
   }
 }
 
-export async function confirmedTransfers(read: Read, receiver: string, start: number, tip: number) {
+export async function confirmedTransfers(read: Read, receiver: string, start: number, tip: number, owner?: string) {
   const checked: Checked[] = [];
   const confirmed = new Map<string, Confirmation>();
   for (let lo = start; lo <= tip; lo += 10000) {
-    const events = await scanWindow(read, receiver, lo, Math.min(lo + 9999, tip));
+    const events = await scanWindow(read, receiver, lo, Math.min(lo + 9999, tip), owner);
     for (const event of events) {
       assert.match(event.txHash, /^[0-9a-f]{64}$/);
       let tx = confirmed.get(event.txHash);

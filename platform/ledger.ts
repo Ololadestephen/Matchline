@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { Address, Contract, Networks, StrKey, scValToNative, xdr } from '@stellar/stellar-sdk';
+import { Address, Contract, StrKey, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { invoice, sac } from '../invoices.mjs';
-import { classify, type Checked } from '../reconciliation/domain.ts';
+import { merchantTransfer, type Checked } from '../reconciliation/domain.ts';
 import { confirmedTransfers, ledgerHash, testnetHead, type Read } from '../reconciliation/sync.ts';
 import { rpc } from '../rpc.mjs';
 import { Platform, Problem, draftVersion, requireValue, type Input, type Merchant } from './store.ts';
@@ -100,13 +100,13 @@ export class Ledger {
       assert.equal(await ledgerHash(this.read, ledger), hash);
       const anchor = await ledgerHash(this.read, tip);
       await verifyInstance(this.read, id, receiver, owner, tip);
-      const transfers = await confirmedTransfers(this.read, receiver, ledger + 1, tip);
+      const transfers = await confirmedTransfers(this.read, receiver, ledger + 1, tip, owner);
       assert.equal(await ledgerHash(this.read, tip), anchor);
       this.store.atomic(() => {
         const updated = this.store.db.prepare(`UPDATE merchants SET ledger=?,hash=?,checked=?,stale=0,
           revision=revision+1 WHERE id=? AND revision=?`).run(tip, anchor, new Date().toISOString(), id, revision);
         assert.equal(updated.changes, 1, 'Concurrent scan');
-        this.allocate(id, receiver, transfers);
+        this.allocate(id, receiver, owner, transfers);
       });
     } catch {
       this.store.db.prepare('UPDATE merchants SET stale=1 WHERE id=? AND revision=?').run(id, revision);
@@ -114,7 +114,7 @@ export class Ledger {
     }
   }
 
-  private allocate(merchant: string, receiver: string, transfers: Checked[]) {
+  private allocate(merchant: string, receiver: string, owner: string, transfers: Checked[]) {
     if (!transfers.length) return;
     const issued = this.store.bills(merchant).flatMap(bill =>
       bill.id && bill.afterLedger ? [{ ...bill, id: bill.id, afterLedger: bill.afterLedger }] : []);
@@ -124,7 +124,7 @@ export class Ledger {
     const update = db.prepare('UPDATE bills SET receivedStroops=? WHERE merchant=? AND key=?');
     for (const checked of transfers) {
       const { event } = checked;
-      const result = classify({ network: Networks.TESTNET, receiver, payer: null }, issued, checked);
+      const result = merchantTransfer(receiver, owner, issued, checked);
       const raw = JSON.stringify(event);
       const prior = db.prepare('SELECT raw,merchant FROM transfers WHERE eventId=?').get(event.id);
       if (prior) {
@@ -137,10 +137,13 @@ export class Ledger {
         add.run(event.id, merchant, null, null, result, ...fields, null);
         continue;
       }
+      if (result.kind === 'payout') {
+        add.run(event.id, merchant, null, result.amount.toString(), null, ...fields, result.from);
+        continue;
+      }
       const bill = issued.find(row => row.id === result.id);
       assert.ok(bill);
-      const payer = scValToNative(xdr.ScVal.fromXdr(event.topic[1], 'base64'));
-      add.run(event.id, merchant, bill.key, result.amount.toString(), null, ...fields, payer);
+      add.run(event.id, merchant, bill.key, result.amount.toString(), null, ...fields, result.from);
       bill.receivedStroops = (BigInt(bill.receivedStroops) + result.amount).toString();
       update.run(bill.receivedStroops, merchant, bill.key);
     }

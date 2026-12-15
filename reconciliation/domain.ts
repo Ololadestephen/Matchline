@@ -54,8 +54,7 @@ export type Allocation = { id: string; amount: bigint };
 
 type Binding = Pick<Pair, 'network' | 'receiver'> & { payer: string | null };
 
-export function classify(pair: Binding, rows: Pick<Row, 'id' | 'afterLedger'>[], { event: e, tx }: Checked): Allocation | string {
-  assert.equal(pair.network, Networks.TESTNET);
+function nativeTransfer({ event: e, tx }: Checked) {
   assert.ok(typeof e.id === 'string' && e.id.length > 0 && Number.isSafeInteger(e.ledger) && e.ledger > 0);
   assert.match(e.txHash, /^[0-9a-f]{64}$/);
   if (tx.status !== 'SUCCESS' && tx.status !== 'FAILED') {
@@ -78,10 +77,17 @@ export function classify(pair: Binding, rows: Pick<Row, 'id' | 'afterLedger'>[],
   }
   const [kind, from, to, asset] = topics.map(t => scValToNative(t));
   if (kind !== 'transfer' || asset !== 'native') return 'not a native transfer';
+  return { from, to, value: xdr.ScVal.fromXdr(e.value, 'base64') };
+}
+
+type Routes = Pick<Row, 'id' | 'afterLedger'>[];
+
+function allocate(pair: Binding, rows: Routes, ledger: number, transfer: ReturnType<typeof nativeTransfer>): Allocation | string {
+  if (typeof transfer === 'string') return transfer;
+  const { from, to, value: v } = transfer;
   if (to !== pair.receiver) return 'wrong receiver';
   if (!StrKey.isValidEd25519PublicKey(from) || (pair.payer !== null && from !== pair.payer)) return 'unsupported payer';
 
-  const v = xdr.ScVal.fromXdr(e.value, 'base64');
   if (v.type !== 'scvMap' || !v.map) return 'missing muxed ID';
   if (v.map.length !== 2) return 'invalid transfer fields';
   const [amount, id] = v.map;
@@ -100,6 +106,25 @@ export function classify(pair: Binding, rows: Pick<Row, 'id' | 'afterLedger'>[],
   if (value <= 0n) return 'nonpositive amount';
   const row = rows.find(r => r.id === idVal.value.toString());
   if (!row) return 'unknown muxed ID';
-  if (e.ledger <= row.afterLedger) return 'before invoice';
+  if (ledger <= row.afterLedger) return 'before invoice';
   return { id: row.id, amount: value };
+}
+
+export function classify(pair: Binding, rows: Routes, checked: Checked) {
+  assert.equal(pair.network, Networks.TESTNET);
+  return allocate(pair, rows, checked.event.ledger, nativeTransfer(checked));
+}
+
+export function merchantTransfer(receiver: string, owner: string, rows: Routes, checked: Checked) {
+  const transfer = nativeTransfer(checked);
+  if (typeof transfer === 'string') return transfer;
+  // settle() sends to an ordinary account, not a muxed invoice destination.
+  if (transfer.from === receiver) {
+    if (transfer.to !== owner || transfer.value.type !== 'scvI128') return 'invalid payout destination or amount';
+    const amount: bigint = scValToNative(transfer.value);
+    if (amount <= 0n) return 'nonpositive payout';
+    return { kind: 'payout' as const, amount, from: receiver };
+  }
+  const allocation = allocate({ network: Networks.TESTNET, receiver, payer: null }, rows, checked.event.ledger, transfer);
+  return typeof allocation === 'string' ? allocation : { kind: 'payment' as const, ...allocation, from: transfer.from };
 }
