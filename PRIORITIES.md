@@ -3,26 +3,51 @@
 Working checklist for the local Stellar **testnet** build. A checked box means
 locally implemented and tested, not deployed or verified with new payments.
 
-- [ ] **USDC alongside XLM.** Check Circle's testnet issuer and Stellar asset
+- [x] **USDC alongside XLM (experimental).** Check Circle's testnet issuer and Stellar asset
   contract. Keep receivers, checkpoints, ledger evidence, payouts and totals
   separate. Preserve existing XLM invoices on upgrade.
-- [ ] **Onboarding.** Make the first draft wallet-free, guide payout setup in
+- [x] **Onboarding.** Make the first draft wallet-free, guide payout setup in
   plain language, keep technical details available, require explicit approval.
-- [ ] **Overview.** Show verified activity, aging, outstanding clients, recent
+- [x] **Overview.** Show verified activity, aging, outstanding clients, recent
   payments and a CSV export. No sample balances in a merchant workspace.
-- [ ] **Reconciliation.** Explain exceptions and their evidence. Reviewing an
+- [x] **Reconciliation.** Explain exceptions and their evidence. Reviewing an
   alert must never change the allocation or the amount owed.
-- [ ] **Business invoices.** Snapshot branding, billing details, numbering,
+- [x] **Business invoices.** Snapshot branding, billing details, numbering,
   adjustments and terms. Reuse invoices as drafts; print a client-safe PDF.
-- [ ] **Notifications.** Persist read state. Offer a copyable reminder for a
+- [x] **Notifications.** Persist read state. Offer a copyable reminder for a
   current unpaid balance; never send messages automatically.
 
 ## Release checks
 
-- [ ] Run the offline suite and check a pre-upgrade database on a local copy.
-- [ ] Check isolated checkout, mobile and desktop, and wallet error paths.
+- [x] Run the offline suite and check a pre-upgrade database on a local copy.
+- [x] Check isolated checkout, mobile and desktop, and wallet error paths.
 - [ ] Owner-authorized independent testnet USDC payment and collection.
 - [ ] Owner-authorized browser extension signature and confirmation.
 
 Existing testnet evidence covers XLM only. Keep the private remote and hosted
 database unchanged until publication and deployment are approved separately.
+
+## Local verification
+
+- `npm run check`: 65 tests plus type and syntax checks. `cargo test --workspace
+  --locked --offline`: both contract tests passed. The offline receipt and
+  settlement verifiers cover historical XLM, not a new USDC transaction.
+- Opened a disposable database built from `3904362` twice after migration.
+  The original checkout, issuer name and XLM checkpoint survived; USDC
+  started unlinked. No hosted data was used.
+- Local browser fixtures at 320, 390, 768, 1120 and 1440 px covered profile,
+  checkout isolation, totals, CSV, PDF, repeat drafts, review persistence and
+  stale reminder suppression. Browser wallet tests used an isolated adapter.
+- Read-only testnet checks found the expected USDC transfer topic and
+  rejected a payout account without a USDC trustline. Before release, verify
+  a separate USDC receiver, independent payer, partial balance, final payment,
+  restart and owner payout with authorized testnet accounts.
+
+## Implementation map
+
+| Area | Local commits |
+| --- | --- |
+| Storage, scan and wallet | `69c78d8`, `5f1b833`, `f7cb461`, `951af21`, `509b715` |
+| Onboarding, overview and integrated screens | `befd8d0`, `c8b9599` |
+| Business identity, invoices and PDF | `9e7c99d`, `c3d43a8`, `f3db7d9`, `129da7f`, `d6c63c4` |
+| Activity, reminders and exceptions | `5d222e2`, `c5c158c`, `2061f27` |
