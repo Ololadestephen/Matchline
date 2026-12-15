@@ -1,0 +1,18 @@
+[Unit]
+Description=Verified online Matchline SQLite snapshot
+RequiresMountsFor=/var/lib/matchline
+ConditionPathIsMountPoint=/var/lib/matchline
+
+[Service]
+Type=oneshot
+User=matchline
+Group=matchline
+WorkingDirectory=/opt/matchline/current
+EnvironmentFile=/etc/matchline.env
+ExecStart=/usr/bin/node platform/database.ts backup /var/backups/matchline
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/backups/matchline

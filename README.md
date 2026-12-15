@@ -24,7 +24,7 @@ npm start
 4. Review the draft and choose **Issue invoice**. This freezes the client name and line items, generates a W-address and creates an unguessable checkout link. Anyone with the link can see that invoice, its note, payment addresses and receipts, but not client emails or other invoices. Treat the link as private.
 5. The payer can use their own disposable Stellar CLI account or try the [experimental Varial flow](#browser-wallet-experimental). The app verifies native SAC transfers from independent G-addresses, not a preset payer. **Receipts** lists finalized payments and rejected transfers separately. Outstanding and overdue balances exclude drafts. Dates use UTC.
 
-The process listens on loopback. Checkout URLs are local unless the app runs behind an HTTPS reverse proxy. For a separately approved deployment, set `APP_ORIGIN` to the exact external HTTPS origin, preserve the Host header, forward to the loopback port, and use persistent private storage. Secure cookies require HTTPS in this mode. The server does not install a proxy, expose a tunnel or publish anything. [Optional environment variables](.env.example) must be exported in the shell.
+The process listens on loopback. Checkout URLs are local unless the app runs behind an HTTPS reverse proxy. The [one-host deployment guide](deploy/README.md) covers a single Node process, SQLite on a persistent disk, HTTPS, health checks and recovery. Hosted mode (`APP_ORIGIN` set or `NODE_ENV=production`) requires a bare HTTPS origin and an absolute path to an initialized database. Export [environment variables](.env.example) in the shell. The app does not provision storage or publish anything.
 
 ### Browser wallet (experimental)
 
