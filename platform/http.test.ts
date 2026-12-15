@@ -64,6 +64,14 @@ test('HTTP: authenticated tenant comes from the session, not request data or che
   const workspace = await (await request('workspace', a)).json();
   assert.equal(workspace.merchant.name, 'first');
   assert.ok(!('verifier' in workspace.merchant));
+  assert.equal((await request('profile', a, { name: 'North', preferredAsset: 'USDC' })).status, 200);
+  assert.equal((await request('acknowledge', a, { ids: ['private'], read: true })).status, 200);
+  const updated = await (await request('workspace', a)).json();
+  assert.equal(updated.profile.preferredAsset, 'USDC');
+  assert.deepEqual(updated.acknowledged, ['private']);
+  const other = await (await request('workspace', b)).json();
+  assert.equal(other.profile.name, 'second');
+  assert.deepEqual(other.acknowledged, []);
   const client = await (await request('clients', a, { name: 'Private' })).json();
   assert.equal((await request(`clients/${client.id}`, b, { merchant: workspace.merchant.id, name: 'Other' })).status, 404);
   assert.equal((await request('clients', a, { name: 'Bad origin' }, 'https://other.test')).status, 403);

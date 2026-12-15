@@ -28,6 +28,30 @@ test('testnet assets stay scoped to their own invoice, receiver, and public paym
   assert.ok(!('receivers' in view));
 });
 
+test('invoice identity and adjusted totals are snapshots; reviewed events do not alter receipts', async t => {
+  const store = new Platform(':memory:');
+  t.after(() => store.db.close());
+  const id = store.identify(await store.authenticate({ login: 'studio', name: 'Studio', password: randomUUID() }, true));
+  store.saveProfile(id, { name: 'North', prefix: 'NS', email: 'billing@example.test' });
+  const { key } = store.saveDraft(id, {
+    client: '', name: 'Sample', email: 'private@example.test', dueDate: '2028-04-01',
+    items: [{ description: 'Work', quantity: 2, price: '10' }],
+    extras: { discount: '10', tax: '5', interval: 'monthly', total: '1' },
+  });
+  store.db.prepare("UPDATE bills SET token='snapshot',issued='2027-01-01' WHERE key=?").run(key);
+  const original = store.checkout('snapshot');
+  store.saveProfile(id, { name: 'South', prefix: 'S' });
+  assert.throws(() => store.acknowledge(id, { ids: ['notice', ''], read: true }), /activity ID/);
+  assert.deepEqual(store.workspace(id).acknowledged, []);
+  store.acknowledge(id, { ids: ['notice', 'notice'], read: true });
+  assert.deepEqual(store.workspace(id).acknowledged, ['notice']);
+  assert.deepEqual(store.checkout('snapshot'), original);
+  assert.equal(original.invoice.dueStroops, '189000000');
+  assert.equal(original.invoice.profile.prefix, 'NS');
+  assert.equal(original.merchant.name, 'North');
+  assert.doesNotMatch(JSON.stringify(original), /private@example|interval|monthly|South|notice/);
+});
+
 test('accounts start empty, isolate clients and drafts, and persist revocable sessions', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'matchline-store-'));
   const file = join(dir, 'test.sqlite');

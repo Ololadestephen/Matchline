@@ -16,7 +16,7 @@ const shell = new URL('./public/index.html', import.meta.url);
 
 async function body(req: IncomingMessage): Promise<Input> {
   try {
-    const value = JSON.parse(await readBody(req, 32768));
+    const value = JSON.parse(await readBody(req, req.url === '/api/profile' ? 65536 : 32768));
     if (value && typeof value === 'object' && !Array.isArray(value)) return value;
   } catch {
     // Reject malformed or oversized requests without echoing private fields.
@@ -36,7 +36,7 @@ export function server(ledger: Ledger, external?: string) {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
-    res.setHeader('Content-Security-Policy', `default-src 'self'; connect-src 'self' ${endpoint}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'`);
+    res.setHeader('Content-Security-Policy', `default-src 'self'; img-src 'self' data: blob:; connect-src 'self' ${endpoint}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'`);
     const json = (status: number, data: unknown) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(data));
@@ -128,6 +128,8 @@ export function server(ledger: Ledger, external?: string) {
         const client = /^\/api\/clients(?:\/([a-f0-9]{32}))?$/.exec(path);
         const draft = /^\/api\/drafts(?:\/([a-f0-9]{32}))?$/.exec(path);
         const issue = /^\/api\/issue\/([a-f0-9]{32})$/.exec(path);
+        if (path === '/api/profile') return json(200, store.saveProfile(id, input));
+        if (path === '/api/acknowledge') return json(200, store.acknowledge(id, input));
         if (client) return json(200, store.saveClient(id, input, client[1]));
         if (draft) return json(200, store.saveDraft(id, input, draft[1]));
         if (issue) return json(200, await ledger.issue(id, issue[1], input.version));
