@@ -1,0 +1,287 @@
+{
+  "notice": "Historical Stellar testnet capture. No mainnet or real funds. Amounts are decimal stroops.",
+  "network": "Test SDF Network ; September 2015",
+  "assetContract": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "settlementHash": "4ee973cbaabc8f7df9ae5e9261cd2e730ebf5a1363fea2019c8b95b3ed27bba5",
+  "upload": {
+    "hash": "83db3724ade5ed2327df3bd5916c2ed0fa8f978ea31c0fa82302444c81a526cb",
+    "ledger": 6260393,
+    "status": "SUCCESS",
+    "source": "GCSRNBCXIROHTEUKYTYPPDYB2J2BE2DGXGDR5ZRU5BCMIIQHCNWSBK4K",
+    "operation": "hostFunctionTypeUploadContractWasm"
+  },
+  "merchants": [
+    {
+      "workspace": "9eb7c91cb3f06f5927a2a3a52458d3b7",
+      "receiver": "CCVKVQO7A5GCU32UUAU27GR4LACVVFRZGMKDHVWOSVAZTQJZLV2DHX53",
+      "owner": "GCSRNBCXIROHTEUKYTYPPDYB2J2BE2DGXGDR5ZRU5BCMIIQHCNWSBK4K",
+      "payer": "GCKKGGARRH4MVYPG2757NDXDEFLTRA3WFJRNEEYV6BGNDIFURVKQ7FYD",
+      "deployment": {
+        "hash": "a80f9921c7af435fd471f0b3a259cb9d5365fa9ce668ae1e3aeebd1248d6f4c8",
+        "ledger": 6260395,
+        "status": "SUCCESS",
+        "source": "GCSRNBCXIROHTEUKYTYPPDYB2J2BE2DGXGDR5ZRU5BCMIIQHCNWSBK4K",
+        "operation": "hostFunctionTypeCreateContractV2"
+      },
+      "invoices": [
+        {
+          "number": 1,
+          "id": "9381128077377884442",
+          "destination": "WCVKVQO7A5GCU32UUAU27GR4LACVVFRZGMKDHVWOSVAZTQJZLV2DHARQOZEHJDKRDIZLY",
+          "afterLedger": 6260403,
+          "dueStroops": "50000000",
+          "receivedStroops": "0",
+          "outstandingStroops": "50000000",
+          "status": "Awaiting"
+        },
+        {
+          "number": 2,
+          "id": "10250470455958144631",
+          "destination": "WCVKVQO7A5GCU32UUAU27GR4LACVVFRZGMKDHVWOSVAZTQJZLV2DHDSA7SJAIBMGO676W",
+          "afterLedger": 6260403,
+          "dueStroops": "50000000",
+          "receivedStroops": "50000000",
+          "outstandingStroops": "0",
+          "status": "Paid"
+        }
+      ],
+      "payment": {
+        "type": "contract",
+        "ledger": 6260414,
+        "ledgerClosedAt": "2026-12-15T09:08:43Z",
+        "contractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "id": "0026888273389477888-0000000000",
+        "operationIndex": 0,
+        "transactionIndex": 14,
+        "txHash": "b13782e64b34d04671044d09d51bee3ed3a54825f61f332b4fd58e8e1ec14817",
+        "topic": [
+          "AAAADwAAAAh0cmFuc2Zlcg==",
+          "AAAAEgAAAAAAAAAAlKMYEYn4yuHm1/v2juMhVziDdipi0hMV8EzRoLSNVQ8=",
+          "AAAAEgAAAAGqqsHfB0wqb1SgKa+aPFgFWpY5MxQz1s6VQZnBOV10Mw==",
+          "AAAADgAAAAZuYXRpdmUAAA=="
+        ],
+        "value": "AAAAEQAAAAEAAAACAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAC+vCAAAAADwAAAAt0b19tdXhlZF9pZAAAAAAFjkD8kgQFhnc="
+      },
+      "payout": {
+        "type": "contract",
+        "ledger": 6260436,
+        "ledgerClosedAt": "2026-12-15T09:10:33Z",
+        "contractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "id": "0026888367878828032-0000000000",
+        "operationIndex": 0,
+        "transactionIndex": 31,
+        "txHash": "6db7cfc4a272ba06343e9f6f293b473e2649fd6fcbf3dd4968df09884488be74",
+        "topic": [
+          "AAAADwAAAAh0cmFuc2Zlcg==",
+          "AAAAEgAAAAGqqsHfB0wqb1SgKa+aPFgFWpY5MxQz1s6VQZnBOV10Mw==",
+          "AAAAEgAAAAAAAAAApRaEV0RceZKKxPD3jwHSdBJoZrmHHuY06ETEIgcTbSA=",
+          "AAAADgAAAAZuYXRpdmUAAA=="
+        ],
+        "value": "AAAACgAAAAAAAAAAAAAAAAL68IA="
+      },
+      "checkpoint": {
+        "ledger": 6260444,
+        "hash": "ce4937f0d344e2d977794d450826f4a89386016c9eb662204afe401899124890"
+      }
+    },
+    {
+      "workspace": "c0f10c6f79352999af8542641d639bf2",
+      "receiver": "CBA4U6TV4GAIMVSQRG7P7724GCSZQVEKGV2IJAOPUAHGOEU5PA54KQDU",
+      "owner": "GDU3BCQ6XHHPZPBZHSZ5YZFED4GPHJPBK72MPLUNYTXM74GZKXSOFAYJ",
+      "payer": "GC4KBLKIE3XJIQANIS6EYL3KMPY6HDJEQ3PPKBETT3TLJEARV4YXKDQE",
+      "deployment": {
+        "hash": "8e86dd4a4d51df360dd5ff49598fd81e553bfdee45c405a80cc35b0cf5f66aa4",
+        "ledger": 6260401,
+        "status": "SUCCESS",
+        "source": "GDU3BCQ6XHHPZPBZHSZ5YZFED4GPHJPBK72MPLUNYTXM74GZKXSOFAYJ",
+        "operation": "hostFunctionTypeCreateContractV2"
+      },
+      "invoices": [
+        {
+          "number": 1,
+          "id": "4380111256250898051",
+          "destination": "WBA4U6TV4GAIMVSQRG7P7724GCSZQVEKGV2IJAOPUAHGOEU5PA54KPGJI75RDBSWQNZW2",
+          "afterLedger": 6260404,
+          "dueStroops": "50000000",
+          "receivedStroops": "50000000",
+          "outstandingStroops": "0",
+          "status": "Paid"
+        }
+      ],
+      "payment": {
+        "type": "contract",
+        "ledger": 6260427,
+        "ledgerClosedAt": "2026-12-15T09:09:48Z",
+        "contractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "id": "0026888329224073216-0000000000",
+        "operationIndex": 0,
+        "transactionIndex": 19,
+        "txHash": "510db195ee5b0ef25fa526f277fd7dadafa2745fe79f19a0169c5ee92e712952",
+        "topic": [
+          "AAAADwAAAAh0cmFuc2Zlcg==",
+          "AAAAEgAAAAAAAAAAuKCtSCbulEANRLxML2pj8eONJIbe9QSTnua0kBGvMXU=",
+          "AAAAEgAAAAFBynp14YCGVlCJvv//XDClmFSKNXSEgc+gDmcSnXg7xQ==",
+          "AAAADgAAAAZuYXRpdmUAAA=="
+        ],
+        "value": "AAAAEQAAAAEAAAACAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAC+vCAAAAADwAAAAt0b19tdXhlZF9pZAAAAAAFPMlH+xGGVoM="
+      },
+      "payout": {
+        "type": "contract",
+        "ledger": 6260444,
+        "ledgerClosedAt": "2026-12-15T09:11:13Z",
+        "contractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "id": "0026888402238504960-0000000000",
+        "operationIndex": 0,
+        "transactionIndex": 16,
+        "txHash": "99fb0ce06208a4b7a142292702ddf101e23487115d2a61101cee617cd8fadf9e",
+        "topic": [
+          "AAAADwAAAAh0cmFuc2Zlcg==",
+          "AAAAEgAAAAFBynp14YCGVlCJvv//XDClmFSKNXSEgc+gDmcSnXg7xQ==",
+          "AAAAEgAAAAAAAAAA6bCKHrnO/Lw5PLPcZKQfDPOl4Vf0x66NxO7P8NlV5OI=",
+          "AAAADgAAAAZuYXRpdmUAAA=="
+        ],
+        "value": "AAAACgAAAAAAAAAAAAAAAAL68IA="
+      },
+      "checkpoint": {
+        "ledger": 6260444,
+        "hash": "ce4937f0d344e2d977794d450826f4a89386016c9eb662204afe401899124890"
+      }
+    }
+  ],
+  "observations": [
+    {
+      "step": "issued",
+      "ledgers": [
+        6260404,
+        6260405
+      ],
+      "receiverBalancesStroops": [
+        "0",
+        "0"
+      ],
+      "statuses": [
+        "Awaiting",
+        "Awaiting",
+        "Awaiting"
+      ],
+      "payoutCounts": [
+        0,
+        0
+      ]
+    },
+    {
+      "step": "first payment",
+      "ledgers": [
+        6260414,
+        6260414
+      ],
+      "receiverBalancesStroops": [
+        "50000000",
+        "0"
+      ],
+      "statuses": [
+        "Awaiting",
+        "Paid",
+        "Awaiting"
+      ],
+      "payoutCounts": [
+        0,
+        0
+      ]
+    },
+    {
+      "step": "second payment",
+      "ledgers": [
+        6260427,
+        6260427
+      ],
+      "receiverBalancesStroops": [
+        "50000000",
+        "50000000"
+      ],
+      "statuses": [
+        "Awaiting",
+        "Paid",
+        "Paid"
+      ],
+      "payoutCounts": [
+        0,
+        0
+      ]
+    },
+    {
+      "step": "first payout",
+      "ledgers": [
+        6260436,
+        6260436
+      ],
+      "receiverBalancesStroops": [
+        "0",
+        "50000000"
+      ],
+      "statuses": [
+        "Awaiting",
+        "Paid",
+        "Paid"
+      ],
+      "payoutCounts": [
+        1,
+        0
+      ]
+    },
+    {
+      "step": "second payout",
+      "ledgers": [
+        6260444,
+        6260444
+      ],
+      "receiverBalancesStroops": [
+        "0",
+        "0"
+      ],
+      "statuses": [
+        "Awaiting",
+        "Paid",
+        "Paid"
+      ],
+      "payoutCounts": [
+        1,
+        1
+      ]
+    }
+  ],
+  "restart": [
+    {
+      "ledger": 6260449,
+      "hash": "c33e9fe4dd0ef6cdbfe3f401a9d92e014d317b87eb72b80f805d301565cca893",
+      "invoices": [
+        {
+          "id": "9381128077377884442",
+          "receivedStroops": "0"
+        },
+        {
+          "id": "10250470455958144631",
+          "receivedStroops": "50000000"
+        }
+      ],
+      "eventIds": [
+        "0026888273389477888-0000000000",
+        "0026888367878828032-0000000000"
+      ]
+    },
+    {
+      "ledger": 6260449,
+      "hash": "c33e9fe4dd0ef6cdbfe3f401a9d92e014d317b87eb72b80f805d301565cca893",
+      "invoices": [
+        {
+          "id": "4380111256250898051",
+          "receivedStroops": "50000000"
+        }
+      ],
+      "eventIds": [
+        "0026888329224073216-0000000000",
+        "0026888402238504960-0000000000"
+      ]
+    }
+  ]
+}

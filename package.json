@@ -12,6 +12,7 @@
     "start": "node platform/start.ts",
     "demo": "node web/start.ts",
     "verify:receipts": "node check-receipts.ts",
+    "verify:settlement": "node check-settlement.mjs",
     "check": "npm run typecheck && node --check platform/public/app.js && node --check web/public/app.js && npm test"
   },
   "dependencies": {
