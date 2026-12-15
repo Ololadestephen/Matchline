@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { server } from './http.ts';
 import { Ledger } from './ledger.ts';
 import { databasePath } from './storage.ts';
-import { Platform } from './store.ts';
+import { Platform, assetCode } from './store.ts';
 
 const port = Number(process.env.PORT ?? 4175);
 assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
@@ -22,10 +22,11 @@ let timer: NodeJS.Timeout | undefined;
 
 // Scan without depending on an open merchant tab or a payer's browser.
 async function reconcile() {
-  const tenants = store.db.prepare('SELECT id FROM merchants WHERE receiver IS NOT NULL').all();
+  const tenants = store.db.prepare(`SELECT id,'XLM' AS asset FROM merchants WHERE receiver IS NOT NULL
+    UNION ALL SELECT id,'USDC' AS asset FROM usdc_receivers WHERE receiver IS NOT NULL`).all();
   for (const row of tenants) {
     if (stopping) return;
-    try { await ledger.refresh(String(row.id)); }
+    try { await ledger.refresh(String(row.id), assetCode(row.asset)); }
     catch { console.warn('Testnet sync paused for one workspace; retrying next cycle.'); }
   }
   if (!stopping) timer = setTimeout(() => { scan = reconcile(); }, 25000).unref();

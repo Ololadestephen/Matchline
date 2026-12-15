@@ -4,7 +4,7 @@ import { sac } from '../invoices.mjs';
 import { endpoint } from '../rpc.mjs';
 import { readBody, staticAssets } from '../web/server.ts';
 import { Ledger, settlementHash } from './ledger.ts';
-import { Problem, lifetime, requireValue, type Input } from './store.ts';
+import { Problem, assetCode, lifetime, requireValue, type Input } from './store.ts';
 
 const files = staticAssets();
 for (const file of ['app.js', 'wallet.js', 'stellar.js', 'assets.js', 'theme.js', 'workspace.css', 'design.css', 'coast.svg', 'mark.svg', 'share.png']) {
@@ -138,7 +138,7 @@ export function server(ledger: Ledger, external?: string) {
           return json(200, { ok: true });
         }
         if (path === '/api/refresh') {
-          await ledger.refresh(id);
+          await ledger.refresh(id, assetCode(input.asset));
           return json(200, { ok: true });
         }
       }
