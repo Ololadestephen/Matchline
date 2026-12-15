@@ -37,6 +37,12 @@ const paths = {
   external: 'M5 19 19 5M7 5h12v12',
   time: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
   lock: 'M5 10h14v11H5zm3 0V7a4 4 0 1 1 8 0v3m-4 4v3',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+  people: 'M15 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM3 20a8 6 0 0 1 16 0M18 5q5 3 0 6m1 4q3 1 3 5',
+  wallet: 'M3 8h18v12H3V7l14-4v5m4 4h-5v4h5',
+  received: 'M5 5v14h14M5 19 19 5',
+  logout: 'M10 4H4v16h6m0-8h11m-5-5 5 5-5 5',
+  eye: 'M2 12q10-16 20 0-10 16-20 0Zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
 };
 const icon = key => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
 const back = (route, label) => `<a class="backlink" href="#${route}">${icon('back')}${label}</a>`;
@@ -131,18 +137,22 @@ function landing() {
 
 function accountView(signup) {
   return `<section class="welcome">
-    <h1>Know who still<br>owes you.</h1>
-    <p>Give every invoice its own Stellar address. See what came in and what’s left to collect.</p>
     <form class="sheet auth" method="post" data-form="${signup ? 'signup' : 'login'}">
-      <h2>${signup ? 'Create your workspace' : 'Sign in to Matchline'}</h2>
+      <div class="auth-title"><img src="/mark.svg" width="46" height="46" alt="">
+        <h1>${signup ? 'Create your workspace' : 'Welcome back'}</h1>
+        <p>${signup ? 'Draft your first invoice without a wallet.' : 'Sign in to your Matchline workspace.'}</p>
+      </div>
       ${signup ? input('name', 'Business name', 'required maxlength="80" autocomplete="organization" placeholder="Studio name"') : ''}
-      ${input('login', 'Username', 'required minlength="3" maxlength="40" autocomplete="username" autocapitalize="none"')}
-      ${input('password', 'Password', `type="password" required minlength="12" maxlength="256" autocomplete="${signup ? 'new-password' : 'current-password'}" placeholder="At least 12 characters"`)}
-      ${signup ? '<p>Keep your login somewhere safe. Password recovery is not available. Use sample client details on testnet.</p>' : ''}
-      <button class="btn primary">${signup ? 'Create workspace' : 'Sign in'}${icon('arrow')}</button>
+      ${input('login', 'Username', 'required minlength="3" maxlength="40" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Your username"')}
+      <div class="password">
+        ${input('password', 'Password', `type="password" required minlength="12" maxlength="256" autocomplete="${signup ? 'new-password' : 'current-password'}" placeholder="${signup ? 'At least 12 characters' : 'Your password'}"`)}
+        <button type="button" data-action="reveal" class="icon-btn" aria-label="Show password" aria-pressed="false">${icon('eye')}</button>
+      </div>
+      ${signup ? '<p class="hint">Save your login somewhere safe. Password recovery isn’t available yet.</p>' : ''}
+      <button class="btn primary" type="submit">${signup ? 'Create workspace' : 'Sign in'}${icon('arrow')}</button>
       <p>${signup ? 'Already have a workspace? <a href="#login">Sign in</a>' : 'New to Matchline? <a href="#signup">Create a workspace</a>'}</p>
     </form>
-    <small>Testnet only. No real funds. Never enter a wallet secret.</small>
+    <small>${icon('stellar')} Stellar testnet only. Use sample client details.<br>Never enter a wallet secret.</small>
   </section>`;
 }
 
@@ -157,55 +167,96 @@ function stale(merchant) {
   return merchant.stale || !merchant.checked || Date.now() - Date.parse(merchant.checked) > 90000;
 }
 function heading(title, action = '') {
-  return `<div class="heading"><div><p class="eyebrow">${esc(state.merchant.name)}</p><h1>${title}</h1></div>${action}</div>`;
+  return `<div class="heading"><div><p class="eyebrow">${avatar(state.merchant.name)}${esc(state.merchant.name)}</p><h1>${title}</h1></div>${action}</div>`;
 }
+const dueDate = bill => new Date(`${bill.dueDate}T00:00:00Z`).toLocaleDateString('en', {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+});
 function invoiceRow(b) {
   return `<a class="row" href="#invoice/${b.key}">
     ${avatar(b.customer)}<span class="row-main"><strong>${esc(b.customer)}</strong>
-    <span class="client">${number(b)} · ${overdue(b) ? '<b class="late">Overdue</b>' : 'Due'} ${esc(b.dueDate)}</span></span>
+    <span class="client">${number(b)} · ${overdue(b) ? '<b class="late">Overdue</b>' : 'Due'} ${dueDate(b)}</span></span>
     <span class="money"><strong>${xlm(b.dueStroops)}</strong>
       <span>${!b.issued ? 'Not issued' : b.status === 'Overpaid' ? `${xlm(b.overpaidStroops)} excess` :
         b.status === 'Paid' ? 'Paid in full' : `${xlm(b.outstandingStroops)} outstanding`}</span></span>
     ${badge(b)}<span class="chevron">${icon('next')}</span></a>`;
 }
+function onboarding() {
+  const draft = state.invoices[0];
+  const linked = Boolean(state.merchant.receiver);
+  const steps = [
+    [draft ? 'Draft saved' : 'Create an invoice', draft ? `invoice/${draft.key}` : 'new', Boolean(draft)],
+    [linked ? 'Receiver connected' : 'Connect settlement', 'settlement', linked],
+    ['Issue & share', draft && linked ? `invoice/${draft.key}` : '', false],
+  ];
+  return `<section class="setup">
+    <div class="spread"><h2>Set up your workspace</h2><span>${steps.filter(step => step[2]).length} of 3 complete</span></div>
+    <ol>${steps.map(([title, path, done], i) => `<li><a class="${done ? 'done' : ''}" ${path ? `href="#${path}"` : 'aria-disabled="true"'}><span>${done ? icon('check') : i + 1}</span>${title}${path ? icon('next') : icon('lock')}</a></li>`).join('')}</ol>
+    <p>${!draft ? 'Add a sample client and itemize your work. Drafts are private.' :
+      !linked ? 'Connect your Stellar testnet receiver before issuing a draft.' : 'Open a draft, review it and issue it to get your private link.'}</p>
+  </section>`;
+}
+function searchBox(label) {
+  return `<label class="search">${icon('search')}<input type="search" id="search" aria-label="${label}" placeholder="${label}"></label>`;
+}
 function invoices() {
   const issued = state.invoices.filter(b => b.issued);
+  const outstanding = issued.filter(b => b.outstandingStroops !== '0');
+  const late = issued.filter(overdue);
   return `${heading('Invoices', link('new', `${icon('plus')}New invoice`))}
     <div class="overview">
-      <div><span>Outstanding</span><strong>${xlm(sum(issued, 'outstandingStroops'))}</strong></div>
-      <div><span>Received</span><strong>${xlm(sum(issued, 'receivedStroops'))}</strong></div>
-      <div><span>Overdue</span><strong>${xlm(sum(issued.filter(overdue), 'outstandingStroops'))}</strong></div>
+      ${[['Outstanding', 'time', outstanding], ['Received', 'received', issued.filter(b => b.payments.length)], ['Overdue', 'paper', late]].map(([label, symbol, bills]) =>
+        `<button type="button" data-status="${label}" ${!state.invoices.length ? 'disabled' : ''}>
+          <span>${icon(symbol)}${label}</span><strong>${xlm(sum(bills, label === 'Received' ? 'receivedStroops' : 'outstandingStroops'))}</strong>
+          <small>${bills.length} invoice${bills.length === 1 ? '' : 's'}</small></button>`).join('')}
     </div>
-    ${!state.merchant.receiver ? `<a class="setup" href="#settlement"><span><b>Connect settlement</b> to issue invoices. You can save drafts now.</span>${icon('next')}</a>` : syncLine(state.merchant)}
-    ${!state.invoices.length ? empty('Your first invoice starts here', 'Add a client and itemize the work. Review the total before sharing.', link('new', 'Create an invoice')) :
-    `<div class="filters"><input type="search" id="search" aria-label="Search invoices" placeholder="Find a client or invoice">
-      <select id="filter" aria-label="Filter invoices">${['All invoices', 'Outstanding', 'Overdue', 'Draft', 'Awaiting', 'Partial', 'Paid', 'Overpaid'].map(v => `<option>${v}</option>`).join('')}</select></div>
-      <div class="stack" id="results">${state.invoices.map(invoiceRow).join('')}</div>`}`;
+    ${syncLine(state.merchant)}${!issued.length ? onboarding() : ''}
+    ${!state.invoices.length ? '' :
+    `<div class="filters">${searchBox('Find a client or invoice')}
+      <select id="filter" aria-label="Filter invoices">${['All invoices', 'Outstanding', 'Received', 'Overdue', 'Draft', 'Awaiting', 'Partial', 'Paid', 'Overpaid'].map(v => `<option>${v}</option>`).join('')}</select>
+      <select id="sort" aria-label="Sort invoices"><option>Newest first</option><option>Due date</option><option>Largest balance</option></select></div>
+      <div class="stack list" id="results">${state.invoices.map(invoiceRow).join('')}</div>`}`;
 }
 function filter() {
-  const q = $('#search').value.toLowerCase().trim(), status = $('#filter').value;
+  const q = $('#search').value.toLowerCase().trim();
+  if (route()[0] === 'clients') {
+    $('#results').innerHTML = state.clients.filter(c => `${c.name} ${c.email}`.toLowerCase().includes(q)).map(clientRow).join('') ||
+      empty('No matching clients', 'Try another name or email address.');
+    return;
+  }
+  const status = $('#filter').value;
   const rows = state.invoices.filter(b => `${number(b)} ${b.customer}`.toLowerCase().includes(q) &&
     (status === 'All invoices' || status === b.status || (status === 'Overdue' && overdue(b)) ||
+     (status === 'Received' && b.payments.length) ||
      (status === 'Outstanding' && b.issued && b.outstandingStroops !== '0')));
+  if ($('#sort').value === 'Due date') rows.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  if ($('#sort').value === 'Largest balance') {
+    const balance = b => b.issued ? BigInt(b.outstandingStroops) : 0n;
+    rows.sort((a, b) => balance(a) === balance(b) ? 0 : balance(a) > balance(b) ? -1 : 1);
+  }
   $('#results').innerHTML = rows.map(invoiceRow).join('') || empty('No matching invoices', 'Try a different client or status.');
 }
 
+function clientRow(c) {
+  const open = state.invoices.filter(b => b.client === c.id && b.issued && b.outstandingStroops !== '0');
+  return `<a class="row client-row" href="#client/${c.id}">${avatar(c.name)}
+    <span class="row-main"><strong>${esc(c.name)}</strong><span class="client">${esc(c.email || 'No email')}</span></span>
+    <span class="money"><strong>${xlm(sum(open, 'outstandingStroops'))}</strong><span>${open.length} outstanding</span></span>
+    <span class="chevron">${icon('next')}</span></a>`;
+}
 function clients() {
   return `${heading('Clients', link('client', `${icon('plus')}Add client`))}
-    <div class="stack">${state.clients.map(c => {
-      const open = state.invoices.filter(b => b.client === c.id && b.issued && b.outstandingStroops !== '0');
-      return `<a class="row client-row" href="#client/${c.id}">${avatar(c.name)}
-        <span class="row-main"><strong>${esc(c.name)}</strong><span class="client">${esc(c.email || 'No email')}</span></span>
-        <span class="money"><strong>${xlm(sum(open, 'outstandingStroops'))}</strong><span>Outstanding</span></span>
-        <span class="chevron">${icon('next')}</span></a>`;
-    }).join('') || empty('No clients yet', 'Save contact details here. Only the client name appears on invoices.')}</div>`;
+    ${state.clients.length ? `<div class="filters">${searchBox('Search by name or email')}</div>
+      <div class="stack list" id="results">${state.clients.map(clientRow).join('')}</div>` :
+      empty('Keep your clients together', 'Save contact details here. Only the client name appears on invoices.', link('client', 'Add your first client'))}`;
 }
 function clientForm(client) {
   return `${back('clients', 'Clients')}<form class="sheet" method="post" data-form="client">
     <h1>${client ? 'Edit client' : 'New client'}</h1>
     ${clientFields(client)}
-    <div class="actions"><button class="btn primary">Save client</button>${client ? link(`new/${client.id}`, 'New invoice') : ''}</div>
-  </form>${client ? `<h2 class="section">Invoice history</h2><div class="stack">${state.invoices.filter(b => b.client === client.id).map(invoiceRow).join('') ||
+    <p class="subtle">${icon('lock')} Email stays in your workspace. Name changes won’t rewrite existing invoices.</p>
+    <div class="actions"><button class="btn primary">Save client</button>${client ? `<a class="btn secondary" href="#new/${client.id}">${icon('plus')}New invoice</a>` : ''}</div>
+  </form>${client ? `<h2 class="section">Invoice history</h2><div class="stack list">${state.invoices.filter(b => b.client === client.id).map(invoiceRow).join('') ||
     empty('No invoices yet', 'Create a draft to get started.')}</div>` : ''}`;
 }
 function clientFields(client) {
@@ -224,17 +275,18 @@ function editor(bill, client) {
   const selected = bill?.client || client;
   const date = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
   return `${back('invoices', 'Invoices')}<form data-form="draft" method="post" class="sheet">
-    <h1>${bill ? `Edit ${number(bill)}` : 'New invoice'}</h1>
+    <div class="spread"><h1>${bill ? `Edit ${number(bill)}` : 'New invoice'}</h1>${badge({status:'Draft'})}</div>
     <div class="columns"><label>Bill to<select name="client" id="client">
       ${state.clients.map(c => `<option value="${c.id}" ${selected === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
       <option value="">+ New client</option></select></label>
       ${input('dueDate','Due date','type="date" required',bill?.dueDate || date)}</div>
     <fieldset id="inline-client">${clientFields()}</fieldset>
+    <h2 class="rule">Line items</h2>
     <div id="items">${bill ? bill.items.map(itemRow).join('') : itemRow()}</div>
     <div class="spread"><button type="button" class="btn small secondary" data-action="add">${icon('plus')}Add item</button>
       <strong id="total" aria-live="polite"></strong></div>
     ${input('note','Note for the client (optional)','maxlength="300" placeholder="Payment terms or a short thank you"',bill?.note)}
-    <div class="spread"><p class="subtle">Drafts stay private until issued.</p><button class="btn primary">Save draft${icon('arrow')}</button></div>
+    <div class="spread rule"><p class="subtle">${icon('lock')} Drafts stay private until issued.</p><button class="btn primary">Save draft${icon('arrow')}</button></div>
   </form>`;
 }
 function updateEditor() {
@@ -262,9 +314,10 @@ function receipt(p, payout = false) {
 }
 function receipts() {
   const records = state.invoices.flatMap(b => b.payments.map(p => ({ b, p }))).sort((a, b) => b.p.ledger - a.p.ledger);
-  return `${heading('Receipts')}${syncLine(state.merchant)}<div class="stack">
+  return `${heading('Receipts')}${records.length ? `<div class="summary-band"><span>Confirmed payments · ${records.length}</span>
+    <strong>${xlm(sum(state.invoices, 'receivedStroops'))}</strong></div>` : ''}${syncLine(state.merchant)}<div class="stack">
     ${records.map(({ b, p }) => `<section class="sheet"><a class="spread" href="#invoice/${b.key}"><b>${esc(b.customer)} · ${number(b)}</b>${icon('next')}</a>${receipt(p)}</section>`).join('') ||
-    empty('No confirmed transfers', 'Receipts appear after the testnet confirms a payment.')}
+    empty('No confirmed transfers', 'After an invoice receives test XLM, you’ll see the amount and Stellar transaction here.', link('invoices', 'View invoices'))}
     ${state.unmatched.length ? `<h2>Unmatched transfers</h2>${state.unmatched.map(e => `<div class="sheet">${esc(e.reason)} · Ledger ${e.ledger}
       <a href="https://stellar.expert/explorer/testnet/tx/${e.txHash}" target="_blank" rel="noreferrer">${e.txHash}</a></div>`).join('')}` : ''}
   </div>`;
@@ -341,16 +394,20 @@ function settlement() {
 
 function render() {
   const [page, key] = route();
+  const filters = [...document.querySelectorAll('.filters :is(input, select)')].map(el => [el.id, el.value]);
+  const searchFocus = document.activeElement === $('#search');
+  const sameRoute = main.dataset.route === location.hash;
+  main.dataset.route = location.hash;
   const merchant = !payment && state?.merchant;
   const home = !payment && !state && (!page || Object.hasOwn(sections, page));
   main.removeAttribute('aria-busy');
   $('nav').setAttribute('aria-label', merchant ? 'Workspace' : 'Main');
   $('nav').id = 'navigation';
-  $('nav').innerHTML = merchant ? ['Invoices','Clients','Receipts','Settlement'].map(label => {
+  $('nav').innerHTML = merchant ? ['Invoices','Clients','Receipts','Settlement'].map((label, i) => {
     const active = ({ invoice: 'invoices', edit: 'invoices', new: 'invoices', client: 'clients' })[page] || page || 'invoices';
-    return `<a href="#${label.toLowerCase()}" ${active === label.toLowerCase() ? 'aria-current="page"' : ''}>${label}</a>`;
+    return `<a href="#${label.toLowerCase()}" ${active === label.toLowerCase() ? 'aria-current="page"' : ''}>${icon(['paper','people','check','wallet'][i])}${label}</a>`;
   }).join('') : home ? navigation : '';
-  $('#account').innerHTML = merchant ? '<button class="btn ghost small" data-action="logout">Sign out</button>' :
+  $('#account').innerHTML = merchant ? `<button class="btn ghost small" aria-label="Sign out" data-action="logout">${icon('logout')}<span>Sign out</span></button>` :
     home ? `<a href="#login">Sign in</a>${link('signup', 'Get started')}<button type="button" class="icon-btn menu" aria-controls="navigation" aria-expanded="false" aria-label="Menu" data-action="menu">${icon('menu')}</button>` :
     payment ? '' : page === 'signup' ? '<a class="btn ghost small" href="#login">Sign in</a>' : link('signup', 'Get started');
   $('nav').classList.remove('open');
@@ -371,6 +428,11 @@ function render() {
     } else main.innerHTML = invoices();
   }
   document.title = `${home ? 'Invoices and payment tracking on Stellar testnet' : $('h1')?.innerText.replaceAll('\n', ' ') || 'Workspace'} · Matchline`;
+  if (sameRoute && filters.length && $('#search')) {
+    for (const [id, value] of filters) document.getElementById(id).value = value;
+    filter();
+    if (searchFocus) $('#search').focus({ preventScroll: true });
+  }
   if (home && page) document.getElementById(page).scrollIntoView();
 }
 async function reload() {
@@ -449,9 +511,22 @@ document.addEventListener('click', event => {
     return;
   }
   const button = event.target.closest('button');
-  if (!button || (button.form && button.type === 'submit')) return;
+  if (!button || button.id === 'theme' || (button.form && button.type === 'submit')) return;
   if (button.dataset.wallet) return void run(button, () => wallet.act(button.dataset.wallet));
   const action = button.dataset.action;
+  if (action === 'reveal') {
+    const field = $('input[name=password]');
+    field.type = field.type === 'password' ? 'text' : 'password';
+    button.setAttribute('aria-pressed', String(field.type === 'text'));
+    return;
+  }
+  if (button.dataset.status) {
+    $('#filter').value = button.dataset.status;
+    $('#search').value = '';
+    filter();
+    $('#filter').focus();
+    return;
+  }
   if (action === 'menu') {
     button.setAttribute('aria-expanded', String($('nav').classList.toggle('open')));
     return;
@@ -514,11 +589,12 @@ async function tick() {
       location.reload();
       return;
     }
-    if ($('form:not(details form)') || $('details[open] form') || $('#search')?.value || $('#filter')?.selectedIndex > 0) return;
+    if ($('form:not(details form)') || $('details[open] form')) return;
     const changed = JSON.stringify(previous.invoices ?? previous.invoice) !== JSON.stringify(next.invoices ?? next.invoice);
     const payoutChanged = JSON.stringify(previous.payouts) !== JSON.stringify(next.payouts);
     state = next;
-    if (changed || payoutChanged || previous.merchant.stale !== next.merchant.stale || stale(next.merchant) !== stale(previous.merchant)) {
+    if (changed || payoutChanged || previous.merchant.receiver !== next.merchant.receiver ||
+        previous.merchant.stale !== next.merchant.stale || stale(next.merchant) !== stale(previous.merchant)) {
       const open = [...main.querySelectorAll('details')].map(el => el.open);
       render();
       main.querySelectorAll('details').forEach((el, i) => { if (open[i]) el.open = true; });
