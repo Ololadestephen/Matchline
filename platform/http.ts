@@ -1,12 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
 import { sac } from '../invoices.mjs';
+import { endpoint } from '../rpc.mjs';
 import { readBody, staticAssets } from '../web/server.ts';
 import { Ledger, settlementHash } from './ledger.ts';
 import { Problem, lifetime, requireValue, type Input } from './store.ts';
 
 const files = staticAssets();
 files.set('/app.js', new URL('./public/app.js', import.meta.url));
+files.set('/wallet.js', new URL('./public/wallet.js', import.meta.url));
+files.set('/stellar.js', new URL('./public/stellar.js', import.meta.url));
+files.set('/stellar-sdk.js', new URL('../node_modules/@stellar/stellar-sdk/dist/stellar-sdk.min.js', import.meta.url));
+files.set('/varial.js', new URL('../node_modules/@stellar/varial-sdk/build/index.min.js', import.meta.url));
 files.set('/workspace.css', new URL('./public/workspace.css', import.meta.url));
 const shell = new URL('./public/index.html', import.meta.url);
 
@@ -31,7 +36,7 @@ export function server(ledger: Ledger, external?: string) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', `default-src 'self'; connect-src 'self' ${endpoint}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'`);
     const json = (status: number, data: unknown) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(data));
@@ -65,8 +70,11 @@ export function server(ledger: Ledger, external?: string) {
           res.end(await readFile(shell));
           return;
         }
-        const checkout = /^\/api\/pay\/([a-f0-9]{48})$/.exec(path);
-        if (checkout) return json(200, { ...store.checkout(checkout[1]), sac });
+        const checkout = /^\/api\/pay\/([a-f0-9]{48})(\?check=1)?$/.exec(path);
+        if (checkout) {
+          if (checkout[2]) await ledger.refreshCheckout(checkout[1]);
+          return json(200, { ...store.checkout(checkout[1]), sac });
+        }
       }
 
       const session = req.headers.cookie?.split(/;\s*/).find(v => v.startsWith(`${cookie}=`))?.slice(cookie.length + 1) ?? '';

@@ -1,3 +1,5 @@
+import { createWallet } from './wallet.js';
+
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const payment = location.pathname.startsWith('/pay/');
@@ -39,6 +41,12 @@ const empty = (title, text, action = '') => `<div class="empty">${icon('paper')}
 const route = () => location.hash.slice(1).split('/');
 const main = $('#view');
 let state, pending = false, messageTimer, refreshing = false;
+const wallet = createWallet({
+  api, esc, xlm, toast, reload, render,
+  state: () => state,
+  visible: () => payment || route()[0] === 'settlement',
+  checkout: payment ? endpoint : null,
+});
 
 function notice(text = '') {
   $('#alert').textContent = text;
@@ -227,7 +235,8 @@ function invoiceView(b) {
           <dt>XLM contract</dt><dd>${state.sac}</dd></dl></details>`}
       <p class="warning">Stellar testnet only. Do not send real funds. The merchant controls settlement.</p>
       <div class="actions">${payment ? '' : controls}<button class="btn ghost" data-action="print">Print / PDF</button></div>
-      ${payment && b.outstandingStroops !== '0' ? payerGuide(b, m) : ''}
+      ${payment ? wallet.panel() : ''}
+      ${payment && b.outstandingStroops !== '0' && !wallet.unresolved() ? payerGuide(b, m) : ''}
       ${b.payments.length ? `<h2>Payment receipts</h2>${b.payments.map(p => receipt(p)).join('')}` : ''}
     </article>`;
 }
@@ -236,12 +245,11 @@ const cli = 'stellar --no-cache --config-dir "$PWD/.local/testnet-platform"';
 function payerGuide(b, merchant) {
   if (stale(merchant)) return '<p>Wait for a current balance before paying. Do not repeat an uncertain payment.</p>';
   const command = `${cli} contract invoke --network testnet --source payer --id ${state.sac} --send=no -- transfer --from "$(${cli} keys address payer)" --to ${b.destination} --amount ${b.outstandingStroops}`;
-  return `<section class="guide"><h2>Pay ${xlm(b.outstandingStroops)} on testnet</h2>
-    <p>Use your own funded, disposable Stellar CLI identity named <b>payer</b> in <code>.local/testnet-platform</code>. No memo. This page never signs a payment.</p>
-    <details><summary>Stellar CLI instructions</summary><p>Simulate first. Verify the W-address, amount and invoice ID ${b.id}. Only if you intend to pay, replace <code>--send=no</code> with <code>--send=yes</code> once in your terminal.</p>
+  return `<details class="cli"><summary>Pay with Stellar CLI instead</summary>
+    <p>Use your own funded, disposable Stellar CLI identity named <b>payer</b> in <code>.local/testnet-platform</code>. No memo. Use only one payment method.</p>
+    <p>Simulate first. Verify the W-address, amount and invoice ID ${b.id}. Only if you intend to pay, replace <code>--send=no</code> with <code>--send=yes</code> once in your terminal.</p>
       ${code(command, 'Copy simulation')}
-      <p>If submission times out, look up the original transaction before retrying. A receipt appears after confirmation.</p></details>
-  </section>`;
+      <p>If submission times out, look up the original transaction before retrying. A receipt appears after confirmation.</p></details>`;
 }
 function settlement() {
   const m = state.merchant;
@@ -250,13 +258,16 @@ function settlement() {
     ${m.receiver ? `<h2>Verified receiver</h2>${syncLine(m)}
       <p>Test XLM received here can only be collected by the fixed payout account. This includes any unmatched funds.</p>
       <div>Receiver${code(m.receiver)}</div><div>Payout account${code(m.owner)}</div>
-      <h2>Collect test XLM</h2><p>Only the owner can authorize settlement. Simulate with your merchant identity to see the available balance. To collect it, review the destination and change <code>--send=no</code> to <code>--send=yes</code> once. Collection does not change invoice receipts.</p>
-      ${code(`${cli} contract invoke --network testnet --source merchant --id ${m.receiver} --send=no -- settle`, 'Copy simulation')}
+      ${wallet.panel()}
+      ${wallet.unresolved() ? '' : `<details class="cli"><summary>Collect with Stellar CLI instead</summary><p>Simulate with your merchant identity to see the available balance. To collect it, review the destination and change <code>--send=no</code> to <code>--send=yes</code> once. Collection does not change invoice receipts.</p>
+      ${code(`${cli} contract invoke --network testnet --source merchant --id ${m.receiver} --send=no -- settle`, 'Copy simulation')}</details>`}
       <h2>Payout history</h2>
       <p class="subtle">Confirmed transfers from this receiver to your payout account since tracking began. This is not the available balance.</p>
       ${state.payouts.length ? state.payouts.map(p => receipt(p, true)).join('') : '<p>No confirmed payouts recorded.</p>'}` :
     `<h2>Connect your own receiver</h2><p>Payments share one contract for this workspace. Your testnet account alone can collect them. Matchline never handles a signing key.</p>
-     <details open><summary>1. Build the settlement contract</summary><p>From the Matchline source directory, use Stellar CLI 30.0.1 and Rust 1.99.1 with the wasm32v1-none target.</p>
+     ${wallet.panel()}
+     ${wallet.unresolved() ? '' : `<details class="cli"><summary>Use Stellar CLI or link an existing receiver</summary>
+     <details><summary>1. Build the settlement contract</summary><p>From the Matchline source directory, use Stellar CLI 30.0.1 and Rust 1.99.1 with the wasm32v1-none target.</p>
       ${code('stellar contract build --locked --package matchline-settlement')}<p>Expected WASM hash: <code>${state.settlementHash}</code></p></details>
      <details><summary>2. Deploy on Stellar testnet</summary>
       <p>Use a funded disposable identity named <b>merchant</b> in <code>.local/testnet-platform</code>. This command signs and deploys a new contract. Run it only after reviewing and approving this testnet action.</p>
@@ -266,7 +277,7 @@ function settlement() {
        ${input('receiver', 'Deployed contract', 'required placeholder="C..." maxlength="56" pattern="C[A-Z2-7]{55}"')}
        <p class="warning">This binding is permanent. Use testnet public addresses only. Never paste a secret key.</p>
        <button class="btn primary">Verify receiver on testnet</button>
-     </form>`}
+     </form></details>`}`}
   </section>`;
 }
 
@@ -367,6 +378,7 @@ document.addEventListener('input', event => {
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button || (button.form && button.type === 'submit')) return;
+  if (button.dataset.wallet) return void run(button, () => wallet.act(button.dataset.wallet));
   const action = button.dataset.action;
   if (action === 'add' || action === 'remove') {
     if (action === 'add') {
@@ -383,6 +395,7 @@ document.addEventListener('click', event => {
       catch { window.prompt('Copy this value:', button.dataset.copy); }
     } else if (action === 'logout') {
       await post('/logout', {});
+      wallet.reset();
       state = null;
       render();
       go('login');
@@ -393,7 +406,8 @@ document.addEventListener('click', event => {
       await reload();
       toast('Invoice issued. Copy its checkout link.');
     } else if (action === 'refresh') {
-      if (!payment) await post('/refresh', {});
+      if (payment) await api(`${endpoint}?check=1`);
+      else await post('/refresh', {});
       await reload();
       toast(stale(state.merchant) ? 'Waiting for testnet' : 'Balance refreshed');
     } else if (action === 'retry') await reload();
@@ -407,7 +421,7 @@ window.addEventListener('hashchange', () => {
 
 // Poll server state, not Stellar. Preserve drafts, filters and open disclosures.
 async function tick() {
-  if (pending || refreshing || !state || document.hidden) return;
+  if (pending || refreshing || !state || document.hidden || wallet.busy()) return;
   const previous = state;
   refreshing = true;
   try {
@@ -417,7 +431,7 @@ async function tick() {
       location.reload();
       return;
     }
-    if ($('form') || $('#search')?.value || $('#filter')?.selectedIndex > 0) return;
+    if ($('form:not(details form)') || $('details[open] form') || $('#search')?.value || $('#filter')?.selectedIndex > 0) return;
     const changed = JSON.stringify(previous.invoices ?? previous.invoice) !== JSON.stringify(next.invoices ?? next.invoice);
     const payoutChanged = JSON.stringify(previous.payouts) !== JSON.stringify(next.payouts);
     state = next;

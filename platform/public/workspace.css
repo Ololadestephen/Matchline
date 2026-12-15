@@ -70,6 +70,20 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .guide { background: var(--ink); color: white; padding: 24px; border-radius: 16px; display: grid; gap: 12px; }
 .guide summary { color: white; }
 .guide details { border-color: #597488; }
+.wallet {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: clamp(16px, 3vw, 24px);
+  border-radius: 18px; background: linear-gradient(120deg, #e3f3f9, #f5fbfc); border: 1px solid #c8e2ed;
+}
+.wallet .spread span { font-size: 13px; font-weight: 600; color: #325e74; }
+.wallet p, .cli p { font-size: 15px; color: var(--slate); }
+.wallet > button { justify-self: start; }
+.wallet [role=status]:empty { display: none; }
+.wallet [role=status] { border-left: 3px solid #4786a3; padding-left: 12px; font-weight: 500; }
+.wallet dl { margin: 0; display: grid; gap: 10px; }
+.wallet dt { font-size: 13px; font-weight: 600; color: var(--slate); }
+.wallet dd { margin: 3px 0 0; overflow-wrap: anywhere; font-size: 15px; }
+.wallet .txlink { display: block; overflow-wrap: anywhere; }
+.cli details, .cli form { margin-top: 16px; }
 details p { margin-top: 12px; }
 code { font-size: .9em; overflow-wrap: anywhere; }
 button:focus-visible { outline-offset: 2px; }
@@ -119,7 +133,7 @@ button:focus-visible { outline-offset: 2px; }
   .merchant nav a { padding: 0 4px; }
 }
 @media print {
-  header, .sky, .backlink, .actions, .sync, button, .guide, #toast, #alert { display: none !important; }
+  header, .sky, .backlink, .actions, .sync, button, .guide, .wallet, .cli, #toast, #alert { display: none !important; }
   main, .sheet { padding: 0; width: 100%; border: 0; box-shadow: none; }
   .sheet { font-size: 12pt; }
   .transfer, .lines > div { break-inside: avoid; }

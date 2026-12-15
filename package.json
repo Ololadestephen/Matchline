@@ -13,7 +13,7 @@
     "demo": "node web/start.ts",
     "verify:receipts": "node check-receipts.ts",
     "verify:settlement": "node check-settlement.mjs",
-    "check": "npm run typecheck && node --check platform/public/app.js && node --check web/public/app.js && npm test"
+    "check": "npm run typecheck && node --check platform/public/app.js && node --check platform/public/wallet.js && node --check web/public/app.js && npm test"
   },
   "dependencies": {
     "@fontsource-variable/afacad-flux": "5.3.1",

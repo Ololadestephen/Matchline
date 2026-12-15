@@ -36,6 +36,7 @@ export class Ledger {
   readonly store: Platform;
   readonly read: Read;
   private pending = new Map<string, Promise<void>>();
+  private checkoutChecks = new Map<string, number>();
 
   constructor(store: Platform, read: Read = rpc) {
     this.store = store;
@@ -89,6 +90,17 @@ export class Ledger {
     const work = this.scan(this.store.merchant(id)).finally(() => this.pending.delete(id));
     this.pending.set(id, work);
     return work;
+  }
+
+  async refreshCheckout(token: string) {
+    const bill = this.store.db.prepare('SELECT merchant FROM bills WHERE token=? AND issued IS NOT NULL').get(token);
+    requireValue(bill, 'Invoice not found.', 404);
+    const id = String(bill.merchant);
+    // Public requests share one rate limit per receiver, regardless of invoice count.
+    if (this.pending.has(id)) return this.pending.get(id);
+    if (Date.now() - (this.checkoutChecks.get(id) ?? 0) < 3000) return;
+    this.checkoutChecks.set(id, Date.now());
+    await this.refresh(id);
   }
 
   private async scan(merchant: Merchant) {
