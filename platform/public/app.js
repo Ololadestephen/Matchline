@@ -527,6 +527,10 @@ document.addEventListener('input', event => {
   if (event.target.closest('.filters')) filter();
 });
 document.addEventListener('click', event => {
+  if ($('nav.open') && !event.target.closest('.menu')) {
+    $('nav').classList.remove('open');
+    $('.menu').setAttribute('aria-expanded', 'false');
+  }
   if (event.target.closest('.skip')) {
     event.preventDefault();
     main.focus();
@@ -585,6 +589,12 @@ document.addEventListener('click', event => {
       toast(stale(state.merchant) ? 'Waiting for testnet' : 'Balance refreshed');
     } else if (action === 'retry') await reload();
   });
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && $('nav.open')) {
+    $('.menu').click();
+    $('.menu').focus();
+  }
 });
 window.addEventListener('hashchange', () => {
   notice();

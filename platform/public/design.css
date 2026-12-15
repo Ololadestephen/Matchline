@@ -21,7 +21,7 @@
   --shadow: 0 14px 38px -22px #1e405732;
   --display: Afacad, sans-serif;
   --body: Plex, sans-serif;
-  --landscape: clamp(770px, 59vw, 940px);
+  --landscape: clamp(770px, 520px + 24vw, 940px);
   color-scheme: light;
   font: 16px/1.5 var(--body);
   color: var(--ink);
@@ -98,7 +98,7 @@ nav a:hover, footer a:hover, #account a:not(.btn):hover { color: var(--accent); 
 [data-theme=dark] .sky::before { opacity: .28; }
 main { margin: 0 auto; }
 .home main { width: min(100% - 48px, 1120px); padding: 0; }
-.landing-hero { text-align: center; padding: clamp(32px, 3.4vw, 54px) 0 clamp(55px, 5vw, 84px); }
+.landing-hero { text-align: center; isolation: isolate; padding: clamp(32px, 3.4vw, 54px) 0 clamp(55px, 5vw, 84px); }
 .landing-hero .network { border: 1px solid #70a4bc4f; padding: 5px 13px; border-radius: 99px; font-size: 13px; background: var(--glass); color: var(--ink); }
 .network .icon { width: 17px; height: 17px; }
 .landing-hero h1 { font: 610 clamp(70px, 7.2vw, 112px)/.9 var(--display); letter-spacing: -.047em; margin: 22px 0 32px; }
