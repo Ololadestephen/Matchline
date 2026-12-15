@@ -72,6 +72,27 @@ async function api(path, data) {
   return result;
 }
 
+function landing() {
+  return `<section class="landing-hero">
+    <h1>Every payment finds<br>its invoice.</h1>
+    <p class="subhead">Give each invoice its own Stellar address. Even when two clients owe the same amount, see who paid and who still owes you.</p>
+    ${link('signup', `Create a workspace ${icon('arrow')}`)}
+    <p class="caption">Stellar testnet · No real funds</p>
+  </section>
+  <section class="sheet example" aria-label="Recorded testnet example">
+    <div class="spread"><h2>Two invoices. One payment.</h2><span>Recorded testnet example</span></div>
+    <div class="example-bill">${icon('paper')}<strong>INV-0001</strong><span>5 XLM</span>${badge({status:'Awaiting'})}</div>
+    <div class="example-bill">${icon('paper')}<strong>INV-0002</strong><span>5 XLM</span>${badge({status:'Paid'})}</div>
+    <p>The second invoice’s address identified the payment. The first still had 5 XLM outstanding.
+      <a target="_blank" rel="noreferrer" href="https://stellar.expert/explorer/testnet/tx/b13782e64b34d04671044d09d51bee3ed3a54825f61f332b4fd58e8e1ec14817">View the transfer ${icon('arrow')}</a></p>
+  </section>
+  <section class="faq" aria-label="Getting started">
+    <details><summary>What do I need to get started?</summary><p>Start with a business name and a password. Add a client, itemize the work and save a draft. Connect your own testnet receiver before issuing the invoice.</p></details>
+    <details><summary>How does a client pay?</summary><p>Share the private checkout link. Your client can see the balance and pay in test XLM without a Matchline account. Stellar CLI is verified; the Varial browser wallet flow is experimental.</p></details>
+    <details><summary>Who can collect the payment?</summary><p>Only the owner of your verified receiver can collect its balance. Payments go to the fixed payout account. Test XLM has no monetary value.</p></details>
+  </section>`;
+}
+
 function accountView(signup) {
   return `<section class="welcome">
     <h1>Know who still<br>owes you.</h1>
@@ -81,6 +102,7 @@ function accountView(signup) {
       ${signup ? input('name', 'Business name', 'required maxlength="80" autocomplete="organization" placeholder="Studio name"') : ''}
       ${input('login', 'Username', 'required minlength="3" maxlength="40" autocomplete="username" autocapitalize="none"')}
       ${input('password', 'Password', `type="password" required minlength="12" maxlength="256" autocomplete="${signup ? 'new-password' : 'current-password'}" placeholder="At least 12 characters"`)}
+      ${signup ? '<p>Keep your login somewhere safe. Password recovery is not available. Use sample client details on testnet.</p>' : ''}
       <button class="btn primary">${signup ? 'Create workspace' : 'Sign in'}${icon('arrow')}</button>
       <p>${signup ? 'Already have a workspace? <a href="#login">Sign in</a>' : 'New to Matchline? <a href="#signup">Create a workspace</a>'}</p>
     </form>
@@ -288,9 +310,12 @@ function render() {
     const active = ({ invoice: 'invoices', edit: 'invoices', new: 'invoices', client: 'clients' })[page] || page || 'invoices';
     return `<a href="#${label.toLowerCase()}" ${active === label.toLowerCase() ? 'aria-current="page"' : ''}>${label}</a>`;
   }).join('') : '';
-  $('#account').innerHTML = merchant ? '<button class="btn ghost small" data-action="logout">Sign out</button>' : '';
-  document.body.className = merchant ? 'merchant' : payment ? 'checkout' : 'entry';
+  const home = !payment && !state && !page;
+  $('#account').innerHTML = merchant ? '<button class="btn ghost small" data-action="logout">Sign out</button>' :
+    home || (!payment && page === 'signup') ? '<a class="btn ghost small" href="#login">Sign in</a>' : '';
+  document.body.className = merchant ? 'merchant' : payment ? 'checkout' : home ? 'home' : 'entry';
   if (payment) main.innerHTML = invoiceView(state.invoice);
+  else if (home) main.innerHTML = landing();
   else if (!state) main.innerHTML = accountView(page === 'signup');
   else {
     const bill = state.invoices.find(b => b.key === key);
@@ -304,7 +329,7 @@ function render() {
       updateEditor();
     } else main.innerHTML = invoices();
   }
-  document.title = `${$('h1')?.textContent || 'Workspace'} · Matchline`;
+  document.title = `${home ? 'Every payment finds its invoice' : $('h1')?.innerText.replaceAll('\n', ' ') || 'Workspace'} · Matchline`;
 }
 async function reload() {
   state = await api(endpoint);
