@@ -1,4 +1,5 @@
 import { checkWallet, confirmation, connect, endpoint, intentFor, prepare, signReviewed } from './stellar.js';
+import { assets } from './assets.js';
 
 // Use the packages' local browser builds only when a user opens the wallet flow.
 const scripts = new Map();
@@ -15,20 +16,41 @@ async function library(path, name) {
   return scripts.get(path);
 }
 
-const labels = { pay: 'Pay invoice', deploy: 'Deploy receiver', settle: 'Collect test XLM' };
+const confirmations = { pay: 'Payment confirmed', settle: 'Payout confirmed', deploy: 'Payout account linked' };
+const currency = ({ asset = 'XLM' }) => asset;
+const matches = (view, asset) => view?.merchant && currency(view) === asset && view.sac === assets[asset].contract &&
+  (view.merchant.asset === undefined || view.merchant.asset === asset) && (!view.invoice || currency(view.invoice) === asset);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export function createWallet({ state, checkout, visible, api, esc, xlm, render, reload, toast }) {
-  let source, review, progress, message, checking = false;
+  let scope, source, review, progress, message, checking = false;
   const kind = () => checkout ? 'pay' : state().merchant.receiver ? 'settle' : 'deploy';
-  const key = () => `matchline:testnet:${checkout ? state().invoice.destination : state().merchant.id}`;
   function reset() {
-    source = review = progress = message = undefined;
+    scope = source = review = progress = message = undefined;
+  }
+  function active() {
+    const view = state();
+    const asset = view && currency(view);
+    if ((asset !== 'XLM' && asset !== 'USDC') || !matches(view, asset) || (checkout && !view.invoice)) return reset();
+    const id = checkout ? view.invoice.destination : view.merchant.id;
+    // Existing native transactions must remain recoverable after upgrading.
+    const key = `matchline:testnet:${asset === 'XLM' ? '' : 'USDC:'}${id}`;
+    if (key !== scope?.key) {
+      reset();
+      scope = { asset, key, id };
+    }
+    return scope;
+  }
+  function ensureCurrent(flow) {
+    if (!visible() || active() !== flow) throw new Error('The wallet screen changed. Review again.');
   }
   function record() {
     try {
-      const pending = JSON.parse(localStorage.getItem(key()));
-      if (pending && /^[0-9a-f]{64}$/.test(pending.hash) && Object.hasOwn(labels, pending.kind)) return pending;
+      const flow = active();
+      if (!flow) return null;
+      const pending = JSON.parse(localStorage.getItem(flow.key));
+      if (pending && currency(pending) === flow.asset && /^[0-9a-f]{64}$/.test(pending.hash) &&
+        Object.hasOwn(confirmations, pending.kind)) return pending;
     } catch {
       // Reading a checkout must still work when the browser blocks storage.
     }
@@ -38,11 +60,16 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
     `<button type="button" class="btn ${style}" data-wallet="${action}">${esc(text)}</button>`;
   const field = (name, value) => `<div><dt>${name}</dt><dd>${esc(value)}</dd></div>`;
   function panel() {
+    const flow = active();
+    if (!flow) return '';
+    const { asset } = flow;
+    const issuer = asset === 'USDC' ? field('Testnet USDC issuer', assets.USDC.issuer) : '';
     const pending = record();
     if (!pending && !progress && checkout && state().invoice.outstandingStroops === '0') return '';
     const action = pending?.kind ?? kind();
     const title = pending ? 'Awaiting confirmation' : review ? 'Review transaction' :
-      action === 'pay' ? `Pay ${xlm(state().invoice.outstandingStroops)}` : labels[action];
+      action === 'pay' ? `Pay ${xlm(state().invoice.outstandingStroops, asset)}` :
+        action === 'settle' ? `Collect test ${asset}` : `Set up ${asset} payouts`;
     let body;
     if (pending) {
       body = `<p>Check the original transaction before doing anything else. Do not send it again.</p>
@@ -51,24 +78,30 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
         ${!progress ? button('check', 'Check transaction') : ''}`;
     } else if (review) {
       const i = review.intent;
-      body = `<dl>${field('Signing account', i.source)}
-        ${i.kind === 'pay' ? field('Invoice destination', i.destination) + field('Invoice ID', i.id) : ''}
-        ${i.kind === 'settle' ? field('Fixed payout account', i.owner) : ''}
-        ${field('Receiver', review.receiver)}
-        ${i.kind === 'deploy' ? field('Contract SHA-256', i.wasm) : field(i.kind === 'pay' ? 'Payment' : 'Simulated payout', xlm(review.amount))}
-        ${field('Maximum fee', xlm(review.fee))}</dl>
-        ${i.kind === 'deploy' ? '<p>This account becomes the permanent payout owner. The receiver will be linked after confirmation.</p>' : ''}
-        ${i.kind === 'settle' ? '<p>This collects the entire balance to your signing account, including deposits received after simulation.</p>' : ''}
+      body = `<dl>${i.kind === 'deploy' ? field('Set up payouts in', asset) :
+        field(i.kind === 'pay' ? 'Payment' : 'Estimated payout', xlm(review.amount, asset))}
+        ${field('Maximum network fee', xlm(review.fee, 'XLM'))}
+        ${field(i.kind === 'pay' ? 'Invoice destination' : 'Permanent payout account', i.destination ?? i.source)}</dl>
+        ${i.kind === 'deploy' ? '<p>You can’t change the payout account after setup.</p>' : ''}
+        ${i.kind === 'settle' ? '<p>You’ll collect the entire balance, including any payments received after this review.</p>' : ''}
+        <details><summary>Signing details</summary><dl>${field('Signing account', i.source)}
+          ${i.kind === 'pay' ? field('Invoice ID', i.id) + field('Payout account', i.owner) : ''}
+          ${issuer}${field('Asset contract', i.sac)}${field('Receiver', review.receiver)}
+          ${i.kind === 'deploy' ? field('Contract SHA-256', i.wasm) : ''}
+          ${field('Transaction hash', review.hash)}</dl></details>
         ${!progress ? `<div class="actions">${button('sign', 'Review in Varial')}${button('cancel', 'Cancel', 'ghost')}</div>` : ''}`;
     } else if (source) {
       body = `<dl>${field('Connected account', source)}</dl>
-        ${!progress ? `<div class="actions">${button('prepare', 'Simulate and review')}${button('reset', 'Disconnect', 'ghost')}</div>` : ''}`;
+        ${!progress ? `<div class="actions">${button('prepare', 'Check and review')}${button('reset', 'Disconnect', 'ghost')}</div>` : ''}`;
     } else {
       body = `<p>Use a funded testnet account in Varial (formerly Freighter). Connecting does not sign or send anything.</p>
         ${!progress ? button('connect', 'Connect Varial') : ''}`;
     }
     return `<section class="wallet" aria-label="Browser wallet">
-      <div><span class="wallet-label">Varial · Testnet · Experimental</span><h2>${title}</h2></div>
+      <div><span class="wallet-label">Varial · Stellar testnet · ${asset} · Experimental</span><h2>${title}</h2></div>
+      ${issuer && !review && !pending ? `<p>Add test USDC to your wallet to enable its trustline.
+        ${checkout ? 'You’ll need enough test USDC to pay and ' : 'Keep '}test XLM for network fees.</p>
+        <details><summary>Check the USDC issuer</summary><dl>${issuer}</dl></details>` : ''}
       ${body}<p role="status">${esc(progress || message || '')}</p>
     </section>`;
   }
@@ -77,21 +110,34 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
     const el = document.querySelector('.wallet');
     if (el && visible() && state()) el.outerHTML = panel();
   }
-  async function fresh() {
-    if (!visible()) throw new Error('Return to the wallet screen and review again.');
-    if (checkout) return api(`${checkout}?check=1`);
-    if (state().merchant.receiver) await api('/refresh', {});
-    const next = await api('/session');
-    if (!next || next.merchant.id !== state().merchant.id) throw new Error('Workspace changed. Reload before continuing.');
+  async function fresh(flow) {
+    ensureCurrent(flow);
+    const { asset, id } = flow;
+    if (!checkout && state().merchant.receiver) {
+      await api('/refresh', { asset });
+      ensureCurrent(flow);
+    }
+    let next = await api(checkout ? `${checkout}?check=1` : '/session');
+    ensureCurrent(flow);
+    if (!checkout && next?.merchant?.id !== id) throw new Error('Workspace changed. Reload before continuing.');
+    if (!checkout && next.receivers) {
+      next = { ...next, asset, merchant: next.receivers[asset], sac: assets[asset].contract };
+    }
+    if (!matches(next, asset) || (checkout ? next.invoice?.destination !== id : next.merchant.id !== id)) {
+      throw new Error('The workspace, invoice or currency changed. Reload before continuing.');
+    }
     return next;
   }
-  async function track(sdk, server, pending, attempts) {
+  async function track(sdk, server, flow, pending, attempts) {
     for (let n = 0; n < attempts; n++) {
-      if (!visible() || !state() || record()?.hash !== pending.hash) return;
+      ensureCurrent(flow);
+      if (record()?.hash !== pending.hash) return;
       paint('Checking the transaction on Stellar testnet...');
       const status = await confirmation(sdk, server, pending);
+      ensureCurrent(flow);
+      if (record()?.hash !== pending.hash) return;
       if (status === 'failed' || status === 'expired') {
-        localStorage.removeItem(key());
+        localStorage.removeItem(flow.key);
         message = status === 'expired' ? 'The transaction expired without confirmation. Refresh before retrying.'
           : 'The transaction failed on testnet. Check the account balance and review again.';
         await reload();
@@ -99,29 +145,31 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
       }
       if (status === 'confirmed') {
         paint('Confirmed on testnet. Verifying the workspace...');
-        let view = await fresh();
+        let view = await fresh(flow);
         if (pending.kind === 'deploy' && !view.merchant.receiver) {
-          await api('/settlement', { owner: pending.source, receiver: pending.receiver });
-          view = await fresh();
+          await api('/settlement', { asset: flow.asset, owner: pending.source, receiver: pending.receiver });
+          view = await fresh(flow);
         }
         const found = pending.kind === 'deploy'
           ? view.merchant.receiver === pending.receiver && view.merchant.owner === pending.source
-          : (checkout ? view.invoice.payments : view.payouts).some(p => p.txHash === pending.hash);
-        if (found) {
-          localStorage.removeItem(key());
+          : (checkout ? view.invoice.payments : view.payouts).some(p => p.txHash === pending.hash && currency(p) === flow.asset);
+        if (found && record()?.hash === pending.hash) {
+          localStorage.removeItem(flow.key);
           reset();
           await reload();
-          toast({ pay: 'Payment confirmed', settle: 'Payout confirmed', deploy: 'Receiver verified and linked' }[pending.kind]);
+          toast(confirmations[pending.kind]);
           return;
         }
       }
       if (n + 1 < attempts) await pause(3200);
     }
-    message = 'Confirmation is still pending. Check this hash again later.';
+    message = 'Confirmation is still pending. Check this transaction again later.';
   }
 
   async function act(action) {
     if (checking || !state() || !visible()) return;
+    const flow = active();
+    if (!flow) return;
     if (action === 'cancel') { review = undefined; paint(); return; }
     if (action === 'reset') {
       reset();
@@ -134,52 +182,58 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
     try {
       paint('Loading wallet tools...');
       const sdk = await library('/stellar-sdk.js', 'StellarSdk');
+      ensureCurrent(flow);
       const server = new sdk.rpc.Server(endpoint, { timeout: 15000 });
       const pending = record();
       if (pending) {
         review = undefined;
-        return await track(sdk, server, pending, 1);
+        return await track(sdk, server, flow, pending, 1);
       }
       if (action === 'check') return await reload();
       const wallet = await library('/varial.js', 'freighterApi');
+      ensureCurrent(flow);
       if (action === 'connect') {
         paint('Waiting for Varial access...');
-        source = await connect(sdk, wallet);
+        const connected = await connect(sdk, wallet);
+        ensureCurrent(flow);
+        source = connected;
       } else if (action === 'prepare') {
-        paint('Checking the latest balance and simulating on testnet...');
+        paint('Checking the balance and network fee on testnet...');
         await checkWallet(sdk, wallet, source);
-        const intent = intentFor(sdk, await fresh(), source);
+        const intent = intentFor(sdk, await fresh(flow), source);
         if (JSON.stringify(intent) !== JSON.stringify(intentFor(sdk, state(), source))) {
           await reload();
           throw new Error('The balance changed. Review the latest details.');
         }
-        review = await prepare(sdk, server, intent);
+        const plan = await prepare(sdk, server, intent);
+        ensureCurrent(flow);
+        review = plan;
       } else if (action === 'sign' && review) {
         const plan = review;
-        const storageKey = key();
         const submit = async () => {
+          ensureCurrent(flow);
           if (record()) throw new Error('A transaction is already being checked.');
           paint('Rechecking the details. Approve only the reviewed transaction in Varial.');
-          const signed = await signReviewed(sdk, wallet, plan, fresh);
-          if (!visible() || plan !== review || storageKey !== key() || record()) {
-            throw new Error('The wallet screen changed. Nothing was sent.');
-          }
-          const saved = { hash: plan.hash, expires: plan.expires, kind: plan.intent.kind, receiver: plan.receiver, source };
+          const signed = await signReviewed(sdk, wallet, plan, () => fresh(flow), () => ensureCurrent(flow));
+          ensureCurrent(flow);
+          if (plan !== review || record()) throw new Error('The wallet screen changed. Nothing was sent.');
+          const saved = { asset: flow.asset, hash: plan.hash, expires: plan.expires, kind: plan.intent.kind, receiver: plan.receiver, source };
           // Save the hash before the only broadcast attempt. Never persist the signed envelope.
-          localStorage.setItem(storageKey, JSON.stringify(saved));
+          localStorage.setItem(flow.key, JSON.stringify(saved));
           review = undefined;
           progress = 'Submitting once to Stellar testnet...';
           render();
           // Even an RPC error can leave submission uncertain. Resolve only by the original hash.
           await server.sendTransaction(signed).catch(() => {});
-          await track(sdk, server, saved, 6);
+          await track(sdk, server, flow, saved, 6);
         };
-        if (navigator.locks) await navigator.locks.request(storageKey, submit);
+        if (navigator.locks) await navigator.locks.request(flow.key, submit);
         else await submit();
       }
     } catch (error) {
+      if (active() !== flow) return;
       review = undefined;
-      if (state() && record()) message = 'Confirmation is unavailable. Keep this hash and check again without resending.';
+      if (state() && record()) message = 'Confirmation is unavailable. Check this transaction again without resending.';
       else message = error instanceof Error && !error.message.includes('XDR') && error.message.length < 180
         ? error.message : 'Wallet request could not be completed. Check the network and refresh.';
     } finally {

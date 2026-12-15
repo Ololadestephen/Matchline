@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as sdk from '@stellar/stellar-sdk';
 import proof from '../evidence/settlement.json' with { type: 'json' };
 import { assets } from './public/assets.js';
+import { createWallet } from './public/wallet.js';
 import {
   checkWallet, confirmation, inspectSimulation, intentFor, operation, prepare, signReviewed, verifyEnvelope,
 } from './public/stellar.js';
@@ -235,4 +236,84 @@ test('USDC preflight checks authorized trustlines, spendable balance, payout cap
   await assert.rejects(check(full, payerLine), /limit/);
   await assert.rejects(prepare(sdk, offline(collect, [full]), collect), /limit/);
   await assert.rejects(prepare(sdk, { getNetwork: async () => ({ passphrase: 'other', protocolVersion: 30 }) }, pay), /testnet/);
+});
+
+test('offline wallet keeps reviews, pending records and session refreshes scoped to the selected asset', async t => {
+  const globals = (name: string, value: unknown) => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original);
+      else Reflect.deleteProperty(globalThis, name);
+    });
+  };
+  const nativeKey = `matchline:testnet:${merchant.id}`;
+  const creditKey = `matchline:testnet:USDC:${merchant.id}`;
+  const storage = new Map([[nativeKey, JSON.stringify({ kind: 'settle', hash: first.payout.txHash })]]);
+  globals('localStorage', { getItem: (key: string) => storage.get(key) ?? null, removeItem: (key: string) => storage.delete(key) });
+  globals('document', {
+    querySelector: () => null, createElement: () => ({}), head: { append: (script: { onload(): void }) => script.onload() },
+  });
+  let intent = collect;
+  let onLookup = () => {};
+  const rpc = {
+    ...sdk.rpc,
+    Server: class {
+      constructor() { Object.assign(this, offline(intent)); }
+      async getTransaction(txHash: string) {
+        onLookup();
+        return { status: 'FAILED', txHash };
+      }
+    },
+  };
+  globals('window', {
+    StellarSdk: { ...sdk, rpc },
+    freighterApi: {
+      ...wallet, isConnected: async () => ({ isConnected: true }),
+      requestAccess: async () => ({ address: intent.source }), getAddress: async () => ({ address: intent.source }),
+    },
+  });
+  const session = { merchant, sac: checkout.sac, receivers: { XLM: merchant, USDC: credit.merchant } };
+  const scoped = { ...credit, invoice: null };
+  let view: object = scoped;
+  const requests: unknown[] = [];
+  const options = {
+    state: () => view, visible: () => true, checkout: null, esc: String, reload() {}, render() {}, toast() {},
+    xlm: (units: string, asset = 'XLM') => `${units} ${asset}`,
+    api: async (path: string, data: unknown) => {
+      requests.push([path, data]);
+      return path === '/session' ? session : view;
+    },
+  };
+  const panel = createWallet(options);
+  assert.match(panel.panel(), /trustline/);
+  assert.equal(panel.unresolved(), false);
+  await panel.act('connect');
+  await panel.act('prepare');
+  assert.deepEqual(requests, [['/refresh', { asset: 'USDC' }], ['/session', undefined]]);
+  assert.match(panel.panel(), /Estimated payout.*50000000 USDC/);
+  assert.match(panel.panel(), /Maximum network fee.*2445 XLM/);
+  assert.match(panel.panel(), /<summary>Signing details/);
+  assert.ok(panel.panel().includes(assets.USDC.issuer));
+  view = session;
+  assert.ok(panel.panel().includes(first.payout.txHash));
+  view = scoped;
+  assert.doesNotMatch(panel.panel(), /data-wallet="sign"/);
+  storage.set(creditKey, JSON.stringify({ asset: 'USDC', kind: 'settle', hash: second.payout.txHash }));
+  onLookup = () => { view = session; };
+  await panel.act('check');
+  assert.ok(storage.has(nativeKey) && storage.has(creditKey));
+  view = scoped;
+  onLookup = () => {};
+  await panel.act('check');
+  assert.ok(storage.has(nativeKey) && !storage.has(creditKey));
+
+  intent = pay;
+  view = credit;
+  const payer = createWallet({ ...options, checkout: '/pay/offline' });
+  await payer.act('connect');
+  await payer.act('prepare');
+  assert.match(payer.panel(), /Payment.*50000000 USDC/);
+  assert.match(payer.panel(), /Maximum network fee.*2445 XLM/);
+  assert.ok(payer.panel().includes(credit.invoice.destination));
 });
