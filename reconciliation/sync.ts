@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { Address, Networks, nativeToScVal } from '@stellar/stellar-sdk';
-import { sac } from '../invoices.mjs';
+import { assets } from '../platform/public/assets.js';
+import type { AssetCode } from '../platform/store.ts';
 import { rpc } from '../rpc.mjs';
 import type { Checked, Confirmation, Transfer } from './domain.ts';
 import type { Store } from './store.ts';
@@ -41,12 +42,19 @@ function through(ledger: number) {
   return ((BigInt(ledger) << 32n) | 0xffffffffn).toString().padStart(19, '0') + '-4294967295';
 }
 
-async function scanWindow(read: Read, receiver: string, start: number, end: number, owner?: string) {
+async function scanWindow(read: Read, receiver: string, start: number, end: number, asset: AssetCode, owner?: string) {
   const transfer = nativeToScVal('transfer', { type: 'symbol' }).toXdr('base64');
   const contract = new Address(receiver).toScVal().toXdr('base64');
-  const topics = [[transfer, '*', contract, '*']];
-  if (owner) topics.push([transfer, contract, new Address(owner).toScVal().toXdr('base64'), '*']);
-  const filters = [{ type: 'contract', contractIds: [sac], topics }];
+  const name = nativeToScVal(assets[asset].topic).toXdr('base64');
+  const topics = [[transfer, '*', contract, name]];
+  const filters = [{ type: 'contract', contractIds: [assets[asset].contract], topics }];
+  if (owner) {
+    topics.push([transfer, contract, new Address(owner).toScVal().toXdr('base64'), name]);
+    // Merchant-only exception feed: the other supported asset sent to this exact receiver.
+    const other = assets[asset === 'XLM' ? 'USDC' : 'XLM'];
+    filters.push({ type: 'contract', contractIds: [other.contract],
+      topics: [[transfer, '*', contract, nativeToScVal(other.topic).toXdr('base64')]] });
+  }
   const events: Transfer[] = [];
   let cursor = '';
   const limit = 100;
@@ -77,6 +85,7 @@ async function scanWindow(read: Read, receiver: string, start: number, end: numb
         'Invalid event ledger',
       );
       previous = e.id;
+      if (owner && e.topic[2] !== contract && e.topic[1] !== contract) continue;
       if (e.ledger <= end) events.push(e);
     }
     if (p.cursor >= through(end)) return events;
@@ -85,11 +94,13 @@ async function scanWindow(read: Read, receiver: string, start: number, end: numb
   }
 }
 
-export async function confirmedTransfers(read: Read, receiver: string, start: number, tip: number, owner?: string) {
+export async function confirmedTransfers(
+  read: Read, receiver: string, start: number, tip: number, owner?: string, asset: AssetCode = 'XLM',
+) {
   const checked: Checked[] = [];
   const confirmed = new Map<string, Confirmation>();
   for (let lo = start; lo <= tip; lo += 10000) {
-    const events = await scanWindow(read, receiver, lo, Math.min(lo + 9999, tip), owner);
+    const events = await scanWindow(read, receiver, lo, Math.min(lo + 9999, tip), asset, owner);
     for (const event of events) {
       assert.match(event.txHash, /^[0-9a-f]{64}$/);
       let tx = confirmed.get(event.txHash);

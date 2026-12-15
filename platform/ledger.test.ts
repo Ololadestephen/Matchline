@@ -3,22 +3,25 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
-import { Address, Contract, Networks, StrKey, nativeToScVal, xdr } from '@stellar/stellar-sdk';
+import test, { type TestContext } from 'node:test';
+import { Address, Asset, Contract, Keypair, Networks, StrKey, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import { sac } from '../invoices.mjs';
 import type { Transfer } from '../reconciliation/domain.ts';
 import type { Read } from '../reconciliation/sync.ts';
 import { Ledger, settlementHash } from './ledger.ts';
-import { Platform } from './store.ts';
+import { assets } from './public/assets.js';
+import { Platform, type AssetCode } from './store.ts';
 
 const contract = (n: number) => StrKey.encodeContract(Buffer.alloc(32, n));
 const account = (n: number) => StrKey.encodeEd25519PublicKey(Buffer.alloc(32, n));
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+const address = (value: string) => new Address(value).toScVal().toXdr('base64');
+const assetTopic = (code: AssetCode) => nativeToScVal(assets[code].topic).toXdr('base64');
 
-function instance(receiver: string, owner: string, workspace: string, wasm = settlementHash) {
+function instance(receiver: string, owner: string, workspace: string, wasm = settlementHash, asset = sac) {
   const key = new Contract(receiver).getFootprint();
   const storage = nativeToScVal({
-    asset: new Address(sac), owner: new Address(owner), workspace: Buffer.from(workspace, 'hex'),
+    asset: new Address(asset), owner: new Address(owner), workspace: Buffer.from(workspace, 'hex'),
   }, { type: { asset: ['symbol', undefined], workspace: ['symbol', undefined], owner: ['symbol', undefined] } });
   assert.ok(storage.type === 'scvMap' && key.type === 'contractData');
   const executable = xdr.ContractExecutable.contractExecutableWasm(new xdr.Hash(Buffer.from(wasm, 'hex')));
@@ -134,7 +137,6 @@ test('offline: two owners collect separately without reopening paid invoices, ev
   const [alice, bob] = tenants;
   let tip = 100;
   let status = 'SUCCESS';
-  const address = (value: string) => new Address(value).toScVal().toXdr('base64');
   const read: Read = async (method, params = {}) => {
     switch (method) {
       case 'getNetwork': return { passphrase: Networks.TESTNET, protocolVersion: 30 };
@@ -149,7 +151,7 @@ test('offline: two owners collect separately without reopening paid invoices, ev
         const [{ topics }] = params.filters as { topics: string[][] }[];
         const tenant = tenants.find(m => address(m.receiver) === topics[0][2]);
         assert.ok(tenant);
-        assert.deepEqual(topics[1], [topics[0][0], address(tenant.receiver), address(tenant.owner), '*']);
+        assert.deepEqual(topics[1], [topics[0][0], address(tenant.receiver), address(tenant.owner), assetTopic('XLM')]);
         return {
           latestLedger: tip, oldestLedger: 1, events: tenant.events,
           cursor: `${((BigInt(tip + 1) << 32n) - 1n).toString().padStart(19, '0')}-4294967295`,
@@ -214,4 +216,185 @@ test('offline: two owners collect separately without reopening paid invoices, ev
     assert.equal(bill.receivedStroops, '50000000');
     assert.equal(bill.payments.length, 1);
   }
+});
+
+const native = { asset: 'XLM', receiver: contract(11), owner: account(12) } as const;
+const usdc = { asset: 'USDC', receiver: contract(13), owner: account(14) } as const;
+const due = 50_000_000n;
+const transfer = nativeToScVal('transfer', { type: 'symbol' }).toXdr('base64');
+
+function trustline(options: { owner?: string; issuer?: string; flags?: number; buying?: bigint } = {}) {
+  const { owner = usdc.owner, issuer = assets.USDC.issuer, flags = 1, buying = 0n } = options;
+  const line = new xdr.TrustLineEntry({
+    accountId: Keypair.fromPublicKey(owner).xdrPublicKey(),
+    asset: new Asset('USDC', issuer).toTrustLineXdrObject(),
+    flags, balance: 1n, limit: due + 1n,
+    ext: xdr.TrustLineEntryExt.v1(new xdr.TrustLineEntryV1({
+      liabilities: new xdr.Liabilities({ buying, selling: 0n }), ext: xdr.TrustLineEntryV1Ext.v0(),
+    })),
+  });
+  return {
+    key: xdr.LedgerKey.trustline(new xdr.LedgerKeyTrustLine(line)).toXdr('base64'),
+    xdr: xdr.LedgerEntryData.trustline(line).toXdr('base64'),
+  };
+}
+
+async function dualAssetFixture(t: TestContext) {
+  const store = new Platform(':memory:');
+  t.after(() => store.db.close());
+  const id = store.identify(await store.authenticate({ name: 'Studio', login: 'studio', password: randomUUID() }, true));
+  const instances = [native, usdc].map(({ asset, receiver, owner }) =>
+    instance(receiver, owner, id, settlementHash, assets[asset].contract));
+  const state = {
+    tip: 100, line: trustline() as ReturnType<typeof trustline> | null,
+    events: [] as Transfer[], transactions: [] as unknown[], beforeLine: () => {},
+  };
+  const read: Read = async (method, params = {}) => {
+    switch (method) {
+      case 'getNetwork': return { passphrase: Networks.TESTNET, protocolVersion: 30 };
+      case 'getHealth': return { latestLedger: state.tip, oldestLedger: 1, status: 'healthy' };
+      case 'getLedgers': return { ledgers: [{ sequence: params.startLedger, hash: hash(String(params.startLedger)) }] };
+      case 'getLedgerEntries': {
+        const [key] = params.keys as string[];
+        if (key === trustline().key) {
+          state.beforeLine();
+          return { latestLedger: state.tip, entries: state.line ? [state.line] : [] };
+        }
+        return { latestLedger: state.tip, entries: instances.filter(i => i.key === key) };
+      }
+      case 'getEvents': {
+        const [first] = params.filters as { contractIds: string[] }[];
+        const [target, other] = first.contractIds[0] === sac ? [native, usdc] : [usdc, native];
+        const { asset, receiver, owner } = target;
+        assert.deepEqual(params.filters, [
+          { type: 'contract', contractIds: [assets[asset].contract], topics: [
+            [transfer, '*', address(receiver), assetTopic(asset)],
+            [transfer, address(receiver), address(owner), assetTopic(asset)],
+          ] },
+          { type: 'contract', contractIds: [assets[other.asset].contract],
+            topics: [[transfer, '*', address(receiver), assetTopic(other.asset)]] },
+        ]);
+        // Return a superset to exercise local validation independently of RPC filtering.
+        return {
+          events: state.events, latestLedger: state.tip, oldestLedger: 1,
+          cursor: `${((BigInt(state.tip + 1) << 32n) - 1n).toString().padStart(19, '0')}-4294967295`,
+        };
+      }
+      case 'getTransaction':
+        state.transactions.push(params.hash);
+        return { txHash: params.hash, ledger: state.tip, status: 'SUCCESS' };
+      default: throw Error(method);
+    }
+  };
+  const ledger = new Ledger(store, read);
+  function draft(asset: AssetCode, previous?: string) {
+    const { key } = store.saveDraft(id, { asset, client: '', name: 'Client', dueDate: '2028-12-15',
+      items: [{ description: 'Design', quantity: 1, price: '5' }] }, previous);
+    const { version } = store.workspace(id).invoices.find(b => b.key === key)!;
+    return { key, issue: () => ledger.issue(id, key, version) };
+  }
+  function event(asset: AssetCode, from: string, to: string, invoiceId?: string): Transfer {
+    const index = state.events.length;
+    const value = invoiceId === undefined ? nativeToScVal(due, { type: 'i128' }) :
+      nativeToScVal({ amount: due, to_muxed_id: BigInt(invoiceId) },
+        { type: { amount: ['symbol', 'i128'], to_muxed_id: ['symbol', 'u64'] } });
+    const receipt = {
+      type: 'contract', contractId: assets[asset].contract, ledger: state.tip, ledgerClosedAt: new Date().toISOString(),
+      txHash: hash(`offline-${state.tip}-${index}`),
+      id: `${((BigInt(state.tip) << 32n) + BigInt(index)).toString().padStart(19, '0')}-0000000000`,
+      topic: [transfer, address(from), address(to), assetTopic(asset)], value: value.toXdr('base64'),
+    };
+    state.events.push(receipt);
+    return receipt;
+  }
+  return { id, ledger, store, state, draft, event };
+}
+
+test('offline: USDC requires the bound SAC and an authorized owner trustline at connect and issue', async t => {
+  const { id, ledger, store, state, draft } = await dualAssetFixture(t);
+  const token = new Asset('USDC', assets.USDC.issuer);
+  assert.equal(token.contractId(Networks.TESTNET), assets.USDC.contract);
+  assert.equal(token.toString(), assets.USDC.topic);
+  assert.equal(assets.XLM.contract, sac);
+  await assert.rejects(ledger.connect(id, { ...native, asset: 'USD' }), /Select XLM or USDC/);
+  await assert.rejects(ledger.connect(id, { ...native, asset: 'USDC' }), /Could not verify/);
+  await assert.rejects(ledger.connect(id, { ...usdc, asset: 'XLM' }), /Could not verify/);
+  for (const invalid of [null, trustline({ flags: 2 }), trustline({ buying: due }),
+    { ...trustline(), xdr: trustline({ issuer: account(20) }).xdr },
+    { ...trustline(), xdr: trustline({ owner: account(21) }).xdr }]) {
+    state.line = invalid;
+    await assert.rejects(ledger.connect(id, usdc), /USDC trustline/);
+    assert.equal(store.merchant(id, 'USDC').receiver, null);
+  }
+  state.line = trustline();
+  await ledger.connect(id, usdc);
+  const bill = draft('USDC');
+  state.line = trustline({ buying: 1n });
+  await assert.rejects(bill.issue(), /USDC trustline/);
+  state.line = null;
+  await assert.rejects(bill.issue(), /USDC trustline/);
+  state.line = trustline();
+  state.beforeLine = () => { draft('XLM', bill.key); };
+  await assert.rejects(bill.issue(), /Draft changed/);
+  assert.equal(store.bills(id)[0].issued, null);
+  assert.equal(store.merchant(id).revision, 0);
+});
+
+test('offline: independent checkout scans isolate XLM and USDC payments, exceptions, payouts and stale state', async t => {
+  const { id, ledger, store, state, draft, event } = await dualAssetFixture(t);
+  await Promise.all([ledger.connect(id, native), ledger.connect(id, usdc)]);
+  const [xlmLink, usdcLink] = await Promise.all([draft('XLM').issue(), draft('USDC').issue()]);
+  const xlmBill = () => store.checkout(xlmLink.token).invoice;
+  const usdcBill = () => store.checkout(usdcLink.token).invoice;
+  assert.equal(store.checkout(usdcLink.token).merchant.receiver, usdc.receiver);
+  state.tip++;
+  const payer = account(22);
+  event('XLM', payer, usdc.receiver, usdcBill().id!);
+  event('USDC', payer, native.receiver, xlmBill().id!);
+  event('USDC', payer, usdc.receiver, xlmBill().id!);
+  event('USDC', payer, usdc.receiver, usdcBill().id!).contractId = contract(25);
+  event('USDC', payer, usdc.receiver, usdcBill().id!).topic[3] = nativeToScVal(`USDC:${account(26)}`).toXdr('base64');
+  const unrelated = event('USDC', account(27), contract(28), usdcBill().id!);
+  await Promise.all([ledger.refreshCheckout(xlmLink.token), ledger.refreshCheckout(usdcLink.token)]);
+  assert.equal(xlmBill().status, 'Awaiting');
+  assert.equal(usdcBill().status, 'Awaiting');
+  const exceptions = store.workspace(id).unmatched;
+  assert.equal(exceptions.length, 5);
+  assert.equal(exceptions.filter(e => e.asset === 'USDC').length, 4);
+  assert.ok(exceptions.some(e => e.reason === 'wrong asset: XLM sent to USDC receiver'));
+  assert.ok(exceptions.some(e => e.reason === 'wrong asset: USDC sent to XLM receiver'));
+  assert.ok(!state.transactions.includes(unrelated.txHash));
+  assert.ok(!JSON.stringify(store.checkout(usdcLink.token)).includes(payer));
+
+  state.tip++;
+  state.events = [];
+  state.line = null; // Losing payout access cannot hide receipts or invalidate history.
+  const paid = event('USDC', payer, usdc.receiver, usdcBill().id!);
+  state.events.push(paid);
+  event('XLM', account(23), native.receiver, xlmBill().id!);
+  const scan = ledger.refresh(id, 'USDC');
+  assert.equal(scan, ledger.refresh(id, 'USDC'));
+  await Promise.all([scan, ledger.refresh(id)]);
+  assert.equal(usdcBill().status, 'Paid');
+  assert.equal(xlmBill().status, 'Paid');
+  assert.deepEqual(usdcBill().payments.map(p => p.asset), ['USDC']);
+  assert.deepEqual(xlmBill().payments.map(p => p.asset), ['XLM']);
+  state.tip++;
+  state.events = [];
+  event('XLM', usdc.receiver, usdc.owner);
+  event('USDC', usdc.receiver, native.owner);
+  const payout = event('USDC', usdc.receiver, usdc.owner);
+  state.events.push({ ...payout, value: nativeToScVal(1n, { type: 'i128' }).toXdr('base64') });
+  await assert.rejects(ledger.refresh(id, 'USDC'), /Cannot confirm/);
+  assert.equal(store.merchant(id, 'USDC').stale, 1);
+  assert.equal(store.merchant(id).stale, 0);
+  assert.equal(store.workspace(id).payouts.length, 0);
+  state.events.pop();
+  await ledger.refresh(id, 'USDC');
+  assert.equal(store.merchant(id).ledger, state.tip - 1);
+  assert.equal(store.merchant(id, 'USDC').ledger, state.tip);
+  assert.deepEqual(store.workspace(id).payouts.map(p => [p.asset, p.txHash, p.amount]),
+    [['USDC', payout.txHash, due.toString()]]);
+  assert.equal(usdcBill().status, 'Paid');
+  assert.ok(!JSON.stringify(store.checkout(usdcLink.token)).includes(payout.txHash));
 });

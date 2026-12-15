@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { Networks, StrKey, scValToNative, xdr } from '@stellar/stellar-sdk';
-import { invoice, sac } from '../invoices.mjs';
+import { invoice } from '../invoices.mjs';
+import { assets } from '../platform/public/assets.js';
+import type { AssetCode } from '../platform/store.ts';
 
 export type Seed = ReturnType<typeof invoice>;
 export type Pair = {
@@ -54,7 +56,7 @@ export type Allocation = { id: string; amount: bigint };
 
 type Binding = Pick<Pair, 'network' | 'receiver'> & { payer: string | null };
 
-function nativeTransfer({ event: e, tx }: Checked) {
+function sacTransfer({ event: e, tx }: Checked, code: AssetCode) {
   assert.ok(typeof e.id === 'string' && e.id.length > 0 && Number.isSafeInteger(e.ledger) && e.ledger > 0);
   assert.match(e.txHash, /^[0-9a-f]{64}$/);
   if (tx.status !== 'SUCCESS' && tx.status !== 'FAILED') {
@@ -63,7 +65,8 @@ function nativeTransfer({ event: e, tx }: Checked) {
   assert.equal(tx.txHash, e.txHash, 'Transaction hash mismatch');
   assert.equal(tx.ledger, e.ledger, 'Transaction ledger mismatch');
   if (tx.status === 'FAILED') return 'failed transaction';
-  if (e.type !== 'contract' || e.contractId !== sac) return 'wrong asset or event type';
+  const expected = assets[code];
+  if (e.type !== 'contract' || e.contractId !== expected.contract) return 'wrong asset or event type';
 
   const topics = e.topic.map(s => xdr.ScVal.fromXdr(s, 'base64'));
   if (
@@ -76,13 +79,15 @@ function nativeTransfer({ event: e, tx }: Checked) {
     return 'wrong topics';
   }
   const [kind, from, to, asset] = topics.map(t => scValToNative(t));
-  if (kind !== 'transfer' || asset !== 'native') return 'not a native transfer';
-  return { from, to, value: xdr.ScVal.fromXdr(e.value, 'base64') };
+  if (kind !== 'transfer' || asset !== expected.topic) {
+    return code === 'XLM' ? 'not a native transfer' : 'wrong USDC transfer or issuer';
+  }
+  return { code, from, to, value: xdr.ScVal.fromXdr(e.value, 'base64') };
 }
 
-type Routes = Pick<Row, 'id' | 'afterLedger'>[];
+type Routes = (Pick<Row, 'id' | 'afterLedger'> & { asset?: AssetCode })[];
 
-function allocate(pair: Binding, rows: Routes, ledger: number, transfer: ReturnType<typeof nativeTransfer>): Allocation | string {
+function allocate(pair: Binding, rows: Routes, ledger: number, transfer: ReturnType<typeof sacTransfer>): Allocation | string {
   if (typeof transfer === 'string') return transfer;
   const { from, to, value: v } = transfer;
   if (to !== pair.receiver) return 'wrong receiver';
@@ -104,7 +109,7 @@ function allocate(pair: Binding, rows: Routes, ledger: number, transfer: ReturnT
   if (amountVal.type !== 'scvI128' || idVal.type !== 'scvU64') return 'invalid transfer fields';
   const value: bigint = scValToNative(amountVal);
   if (value <= 0n) return 'nonpositive amount';
-  const row = rows.find(r => r.id === idVal.value.toString());
+  const row = rows.find(r => r.id === idVal.value.toString() && (r.asset === undefined || r.asset === transfer.code));
   if (!row) return 'unknown muxed ID';
   if (ledger <= row.afterLedger) return 'before invoice';
   return { id: row.id, amount: value };
@@ -112,12 +117,17 @@ function allocate(pair: Binding, rows: Routes, ledger: number, transfer: ReturnT
 
 export function classify(pair: Binding, rows: Routes, checked: Checked) {
   assert.equal(pair.network, Networks.TESTNET);
-  return allocate(pair, rows, checked.event.ledger, nativeTransfer(checked));
+  return allocate(pair, rows, checked.event.ledger, sacTransfer(checked, 'XLM'));
 }
 
-export function merchantTransfer(receiver: string, owner: string, rows: Routes, checked: Checked) {
-  const transfer = nativeTransfer(checked);
+export function merchantTransfer(receiver: string, owner: string, rows: Routes, checked: Checked, asset: AssetCode = 'XLM') {
+  const other = asset === 'USDC' ? 'XLM' : 'USDC';
+  const code = checked.event.contractId === assets[other].contract ? other : asset;
+  const transfer = sacTransfer(checked, code);
   if (typeof transfer === 'string') return transfer;
+  if (code !== asset) {
+    return transfer.to === receiver ? `wrong asset: ${code} sent to ${asset} receiver` : 'wrong payout asset';
+  }
   // settle() sends to an ordinary account, not a muxed invoice destination.
   if (transfer.from === receiver) {
     if (transfer.to !== owner || transfer.value.type !== 'scvI128') return 'invalid payout destination or amount';
