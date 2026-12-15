@@ -1,0 +1,226 @@
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { maxStroops, parseAmount } from '../reconciliation/amount.ts';
+import { totals } from '../reconciliation/domain.ts';
+
+export class Problem extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function requireValue(value: unknown, message: string, status = 400): asserts value {
+  if (!value) throw new Problem(status, message);
+}
+
+export type Input = Record<string, unknown>;
+export type Merchant = {
+  id: string; name: string; login: string; receiver: string | null; owner: string | null;
+  ledger: number | null; hash: string | null; checked: string | null; stale: number; revision: number;
+};
+export type Client = { id: string; name: string; email: string };
+export type Bill = {
+  key: string; number: number; client: string; customer: string; dueDate: string; note: string;
+  items: string; dueStroops: string; receivedStroops: string; created: string; issued: string | null;
+  token: string | null; id: string | null; destination: string | null; afterLedger: number | null;
+};
+type Item = { description: string; quantity: number; price: string };
+
+const token = (bytes = 24) => randomBytes(bytes).toString('hex');
+const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+export const lifetime = 60 * 60 * 12;
+
+function derive(password: string, salt: string) {
+  return new Promise<Buffer>((resolve, reject) => {
+    scrypt(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 },
+      (err, result) => err ? reject(err) : resolve(result));
+  });
+}
+
+function field(value: unknown, name: string, length: number, optional = false) {
+  requireValue(typeof value === 'string' && (optional || value.trim()) && value.trim().length <= length &&
+    !/[\u0000-\u001f\u007f]/.test(value), `Enter a valid ${name} (up to ${length} characters).`);
+  return value.trim();
+}
+
+function invoiceInput(input: Input) {
+  const dueDate = field(input.dueDate, 'due date', 10);
+  const date = new Date(`${dueDate}T00:00:00Z`);
+  requireValue(Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === dueDate, 'Invalid due date.');
+  const note = field(input.note ?? '', 'note', 300, true);
+  requireValue(Array.isArray(input.items) && input.items.length && input.items.length <= 30, 'Add 1 to 30 items.');
+  let total = 0n;
+  const items: Item[] = input.items.map(item => {
+    requireValue(item && Number.isInteger(item.quantity) && item.quantity > 0 && item.quantity <= 1000000,
+      'Use whole quantities between 1 and 1,000,000.');
+    const description = field(item.description, 'description', 120);
+    let unit: bigint;
+    try { unit = parseAmount(item.price); }
+    catch { throw new Problem(400, 'Use a positive XLM price with at most 7 decimal places.'); }
+    total += unit * BigInt(item.quantity);
+    return { description, quantity: item.quantity, price: item.price };
+  });
+  requireValue(total <= maxStroops, 'Invoice total exceeds the XLM limit.');
+  return { dueDate, note, items: JSON.stringify(items), due: total.toString() };
+}
+
+const billColumns = `key,number,client,customer,dueDate,note,items,dueStroops,receivedStroops,
+  created,issued,token,id,destination,afterLedger`;
+
+export class Platform {
+  readonly db: DatabaseSync;
+
+  constructor(file: string) {
+    this.db = new DatabaseSync(file);
+    this.db.exec(`PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;
+      CREATE TABLE IF NOT EXISTS merchants(
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, verifier TEXT NOT NULL,
+        receiver TEXT UNIQUE, owner TEXT, ledger INTEGER, hash TEXT, checked TEXT,
+        stale INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS sessions(
+        digest TEXT PRIMARY KEY, merchant TEXT NOT NULL REFERENCES merchants(id), expires INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS clients(
+        merchant TEXT NOT NULL REFERENCES merchants(id), id TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL,
+        PRIMARY KEY(merchant,id)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS bills(
+        merchant TEXT NOT NULL, key TEXT NOT NULL, number INTEGER NOT NULL, client TEXT NOT NULL,
+        customer TEXT NOT NULL, dueDate TEXT NOT NULL, note TEXT NOT NULL, items TEXT NOT NULL,
+        dueStroops TEXT NOT NULL, receivedStroops TEXT NOT NULL DEFAULT '0', created TEXT NOT NULL,
+        issued TEXT, token TEXT UNIQUE, id TEXT, destination TEXT UNIQUE, afterLedger INTEGER,
+        PRIMARY KEY(merchant,key), UNIQUE(merchant,number), UNIQUE(merchant,id),
+        FOREIGN KEY(merchant,client) REFERENCES clients(merchant,id)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS transfers(
+        eventId TEXT PRIMARY KEY, merchant TEXT NOT NULL REFERENCES merchants(id), bill TEXT,
+        amount TEXT, reason TEXT, raw TEXT NOT NULL, ledger INTEGER NOT NULL, txHash TEXT NOT NULL,
+        time TEXT NOT NULL, payer TEXT, FOREIGN KEY(merchant,bill) REFERENCES bills(merchant,key)
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS allocations ON transfers(merchant,bill,ledger);`);
+  }
+
+  atomic<T>(work: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = work();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  async authenticate(input: Input, register: boolean) {
+    const login = field(input.login, 'username', 40).toLowerCase();
+    requireValue(/^[a-z0-9][a-z0-9._-]{2,39}$/.test(login), 'Use 3-40 letters, digits, dots, hyphens or underscores.');
+    const password = input.password;
+    requireValue(typeof password === 'string' && password.length >= 12 && password.length <= 256,
+      'Use a password of 12 to 256 characters.');
+    const existing = this.db.prepare('SELECT id,salt,verifier FROM merchants WHERE login=?').get(login) as
+      { id: string; salt: string; verifier: string } | undefined;
+    const salt = existing?.salt ?? token(16);
+    const key = await derive(password, salt);
+    const id = existing?.id ?? token(16);
+    if (register) {
+      const name = field(input.name, 'business name', 80);
+      const created = this.db.prepare('INSERT OR IGNORE INTO merchants(id,name,login,salt,verifier) VALUES(?,?,?,?,?)')
+        .run(id, name, login, salt, key.toString('hex'));
+      requireValue(created.changes, 'Username unavailable.', 409);
+    } else {
+      requireValue(existing && timingSafeEqual(key, Buffer.from(existing.verifier, 'hex')), 'Incorrect username or password.', 401);
+    }
+    const session = token(32);
+    this.db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());
+    this.db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(session), id, Date.now() + lifetime * 1000);
+    return session;
+  }
+
+  identify(session: string) {
+    const row = this.db.prepare('SELECT merchant FROM sessions WHERE digest=? AND expires>?').get(digest(session), Date.now());
+    requireValue(row, 'Sign in to continue.', 401);
+    return String(row.merchant);
+  }
+
+  logout(session: string) {
+    this.db.prepare('DELETE FROM sessions WHERE digest=?').run(digest(session));
+  }
+
+  merchant(id: string) {
+    const record = this.db.prepare('SELECT id,name,login,receiver,owner,ledger,hash,checked,stale,revision FROM merchants WHERE id=?')
+      .get(id) as Merchant | undefined;
+    requireValue(record, 'Workspace not found.', 404);
+    return record;
+  }
+
+  saveClient(merchant: string, input: Input, id?: string) {
+    const name = field(input.name, 'client name', 80);
+    const email = field(input.email ?? '', 'client email', 160, true);
+    requireValue(!email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'Invalid email address.');
+    if (id) {
+      const result = this.db.prepare('UPDATE clients SET name=?, email=? WHERE merchant=? AND id=?').run(name, email, merchant, id);
+      requireValue(result.changes, 'Client not found.', 404);
+    } else {
+      id = token(16);
+      this.db.prepare('INSERT INTO clients VALUES(?,?,?,?)').run(merchant, id, name, email);
+    }
+    return { id, name, email };
+  }
+
+  saveDraft(merchant: string, input: Input, key?: string) {
+    const { dueDate, note, items, due } = invoiceInput(input);
+    const client = field(input.client, 'client', 32);
+    return this.atomic(() => {
+      const customer = this.db.prepare('SELECT name FROM clients WHERE merchant=? AND id=?').get(merchant, client);
+      requireValue(customer, 'Client not found.', 404);
+      const fields = [client, customer.name, dueDate, note, items, due];
+      if (key) {
+        const saved = this.db.prepare(`UPDATE bills SET client=?,customer=?,dueDate=?,note=?,items=?,dueStroops=?
+          WHERE merchant=? AND key=? AND issued IS NULL`).run(...fields, merchant, key);
+        requireValue(saved.changes, 'Draft not found.', 404);
+      } else {
+        key = token(16);
+        this.db.prepare(`INSERT INTO bills(merchant,key,number,client,customer,dueDate,note,items,dueStroops,created)
+          VALUES(?,?,(SELECT COALESCE(MAX(number),0)+1 FROM bills WHERE merchant=?),?,?,?,?,?,?,?)`)
+          .run(merchant, key, merchant, ...fields, new Date().toISOString());
+      }
+      return { key };
+    });
+  }
+
+  bills(merchant: string) {
+    return this.db.prepare(`SELECT ${billColumns} FROM bills WHERE merchant=? ORDER BY number DESC`).all(merchant) as Bill[];
+  }
+
+  private view(merchant: string, bill: Bill) {
+    const { status, outstandingStroops, overpaidStroops } = totals(bill);
+    const payments = this.db.prepare(`SELECT eventId,amount,ledger,txHash,time,payer FROM transfers
+      WHERE merchant=? AND bill=? ORDER BY ledger,eventId`).all(merchant, bill.key);
+    return {
+      ...bill, items: JSON.parse(bill.items) as Item[], status: bill.issued ? status : 'Draft',
+      outstandingStroops, overpaidStroops, payments,
+    };
+  }
+
+  workspace(id: string) {
+    const { hash, revision, ...merchant } = this.merchant(id);
+    const clients = this.db.prepare('SELECT id,name,email FROM clients WHERE merchant=? ORDER BY name COLLATE NOCASE').all(id) as Client[];
+    const unmatched = this.db.prepare(`SELECT eventId,ledger,txHash,reason FROM transfers
+      WHERE merchant=? AND bill IS NULL ORDER BY ledger DESC`).all(id);
+    return { merchant, clients, invoices: this.bills(id).map(bill => this.view(id, bill)), unmatched };
+  }
+
+  checkout(token: string) {
+    const row = this.db.prepare(`SELECT merchant,${billColumns} FROM bills WHERE token=? AND issued IS NOT NULL`)
+      .get(token) as (Bill & { merchant: string }) | undefined;
+    requireValue(row, 'Invoice not found.', 404);
+    const { merchant, ...bill } = row;
+    const { key, client, token: ignored, ...invoice } = this.view(merchant, bill);
+    const { name, receiver, owner, checked, stale, ledger } = this.merchant(merchant);
+    return { invoice, merchant: { name, receiver, owner, checked, stale, ledger } };
+  }
+}

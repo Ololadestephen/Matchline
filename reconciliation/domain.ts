@@ -35,16 +35,19 @@ export type Row = Seed & {
   receivedStroops: string;
 };
 
-export function balance(row: Row) {
+export function totals(row: Pick<Row, 'dueStroops' | 'receivedStroops'>) {
   const paid = BigInt(row.receivedStroops);
   const due = BigInt(row.dueStroops);
   const status = paid === 0n ? 'Awaiting' : paid < due ? 'Partial' : paid === due ? 'Paid' : 'Overpaid';
   return {
-    ...row,
     status,
     outstandingStroops: (paid < due ? due - paid : 0n).toString(),
     overpaidStroops: (paid > due ? paid - due : 0n).toString(),
   };
+}
+
+export function balance(row: Row) {
+  return { ...row, ...totals(row) };
 }
 
 export type Allocation = { id: string; amount: bigint };

@@ -6,7 +6,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "test": "node --test *.test.mjs reconciliation/*.test.ts web/*.test.ts",
+    "test": "node --test *.test.mjs reconciliation/*.test.ts web/*.test.ts platform/*.test.ts",
     "typecheck": "tsc --noEmit",
     "reconcile": "node reconciliation/cli.ts",
     "start": "node web/start.ts",

@@ -5,6 +5,9 @@ import receiptCImport from '../evidence/receipt-c.json' with { type: 'json' };
 import type { Extra, Pair, Transfer } from '../reconciliation/domain.ts';
 import { sync, type Anchor, type Read } from '../reconciliation/sync.ts';
 import type { EventRecord, Snapshot, Store } from '../reconciliation/store.ts';
+import { parseAmount } from '../reconciliation/amount.ts';
+
+export { parseAmount };
 
 type InvoiceView = Snapshot['invoices'][number];
 type Archive = {
@@ -16,16 +19,6 @@ type Archive = {
 const archive = archiveImport as unknown as Archive;
 const receiptB = receiptBImport as unknown as { invoices: Pair; event: Transfer };
 const receiptC = receiptCImport as unknown as { invoice: Extra; event: Transfer };
-
-export function parseAmount(value: unknown) {
-  if (typeof value !== 'string' || !/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,7})?$/.test(value)) {
-    throw Error('Enter a positive amount with up to 7 decimal places.');
-  }
-  const [whole, part = ''] = value.split('.');
-  const amount = BigInt(whole) * 10000000n + BigInt(part.padEnd(7, '0'));
-  if (amount <= 0n || amount > 9223372036854775807n) throw Error('Amount outside the test XLM range.');
-  return amount;
-}
 
 export class Service {
   readonly store: Store;
