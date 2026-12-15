@@ -14,6 +14,7 @@
     "demo": "node web/start.ts",
     "verify:receipts": "node check-receipts.ts",
     "verify:settlement": "node check-settlement.mjs",
+    "verify:usdc": "node check-usdc.mjs",
     "check": "npm run typecheck && node --check platform/public/app.js && node --check platform/public/wallet.js && node --check web/public/app.js && npm test"
   },
   "dependencies": {

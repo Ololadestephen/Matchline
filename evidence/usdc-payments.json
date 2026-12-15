@@ -1,0 +1,320 @@
+{
+  "network": "Test SDF Network ; September 2015",
+  "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "assetContract": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  "owner": "GCQCTYFG4UGZQVVS6ELAPUSDOBTPAZAZECQTJTRXJJW2G7WMIYWR6X7X",
+  "payer": "GAP5GGU5J6GFUI2BC6IY27W2A3C6JWK2CPYEBLE7ZWT4TK56ASPHF4UE",
+  "receiver": "CASUMMAMPIL4BYZJ7HEGPCRGXXIEWLZINGTZOPSSTQJ4YD4XFBN4LUJX",
+  "workspace": "63bbf57184ccc717a06404be03d2aa9e",
+  "settlementHash": "4ee973cbaabc8f7df9ae5e9261cd2e730ebf5a1363fea2019c8b95b3ed27bba5",
+  "deployment": {
+    "hash": "afb7aeee724b86e62d747234c2add95fd8b3ff785cc8e3a63d3069cf5c8e8c95",
+    "ledger": 6265455
+  },
+  "invoices": [
+    {
+      "number": "INV-0001",
+      "customer": "Acme Studio",
+      "id": "9268021362913764180",
+      "destination": "WASUMMAMPIL4BYZJ7HEGPCRGXXIEWLZINGTZOPSSTQJ4YD4XFBN4LAE6UBJVGNHDKQ2QY",
+      "dueStroops": "50000000",
+      "afterLedger": 6265588
+    },
+    {
+      "number": "INV-0002",
+      "customer": "Bloom Agency",
+      "id": "9478999492845501888",
+      "destination": "WASUMMAMPIL4BYZJ7HEGPCRGXXIEWLZINGTZOPSSTQJ4YD4XFBN4LA4MFPIR2KP5YC6MY",
+      "dueStroops": "50000000",
+      "afterLedger": 6265589
+    },
+    {
+      "number": "INV-0003",
+      "customer": "Orbit Finance",
+      "id": "2104501596039796448",
+      "destination": "WASUMMAMPIL4BYZJ7HEGPCRGXXIEWLZINGTZOPSSTQJ4YD4XFBN4KHJUWEGS2MOW4B5T6",
+      "dueStroops": "50000000",
+      "afterLedger": 6265590
+    }
+  ],
+  "transfers": [
+    {
+      "event": {
+        "type": "contract",
+        "ledger": 6265875,
+        "ledgerClosedAt": "2026-12-15T16:43:48Z",
+        "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "id": "0026911728205881344-0000000000",
+        "operationIndex": 0,
+        "transactionIndex": 14,
+        "txHash": "29a65fd6b7a601c40b752d3357864496279a30e5f893930e1c548a42864a86d9",
+        "topic": [
+          "AAAADwAAAAh0cmFuc2Zlcg==",
+          "AAAAEgAAAAAAAAAAH9ManU+MWiNBF5GNftoGxeTZWhPwQKyfzafJq74EnnI=",
+          "AAAAEgAAAAElRjAMehfA4yn5yGeKJr3QSy8oaaeXPlKcE8wPlyhbxQ==",
+          "AAAADgAAAD1VU0RDOkdCQkQ0N0lGNkxXSzdQN01ERVZTQ1dSN0RQVVdWM05ZM0RUUUVWRkw0TkFUNEFRSDNaTExGTEE1AAAA"
+        ],
+        "value": "AAAAEQAAAAEAAAACAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAC+vCAAAAADwAAAAt0b19tdXhlZF9pZAAAAAAFg4wr0R0p/cA="
+      },
+      "tx": {
+        "status": "SUCCESS",
+        "txHash": "29a65fd6b7a601c40b752d3357864496279a30e5f893930e1c548a42864a86d9",
+        "ledger": 6265875
+      },
+      "feeStroops": "351051"
+    },
+    {
+      "event": {
+        "type": "contract",
+        "ledger": 6265884,
+        "ledgerClosedAt": "2026-12-15T16:44:33Z",
+        "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "id": "0026911766860603392-0000000000",
+        "operationIndex": 0,
+        "transactionIndex": 18,
+        "txHash": "d0136ff100b0a555444c12b33cbd29624a5d47de7a33cebe67ba7fb22688528d",
+        "topic": [
+          "AAAADwAAAAh0cmFuc2Zlcg==",
+          "AAAAEgAAAAAAAAAAH9ManU+MWiNBF5GNftoGxeTZWhPwQKyfzafJq74EnnI=",
+          "AAAAEgAAAAElRjAMehfA4yn5yGeKJr3QSy8oaaeXPlKcE8wPlyhbxQ==",
+          "AAAADgAAAD1VU0RDOkdCQkQ0N0lGNkxXSzdQN01ERVZTQ1dSN0RQVVdWM05ZM0RUUUVWRkw0TkFUNEFRSDNaTExGTEE1AAAA"
+        ],
+        "value": "AAAAEQAAAAEAAAACAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAABycOAAAAADwAAAAt0b19tdXhlZF9pZAAAAAAFHTSxDS0x1uA="
+      },
+      "tx": {
+        "status": "SUCCESS",
+        "txHash": "d0136ff100b0a555444c12b33cbd29624a5d47de7a33cebe67ba7fb22688528d",
+        "ledger": 6265884
+      },
+      "feeStroops": "6718"
+    },
+    {
+      "event": {
+        "type": "contract",
+        "ledger": 6265889,
+        "ledgerClosedAt": "2026-12-15T16:44:58Z",
+        "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "id": "0026911788335423488-0000000000",
+        "operationIndex": 0,
+        "transactionIndex": 14,
+        "txHash": "ec67dbdb153eb61c0de8aa2cc9b8d0bf93d18c832b2e42e197bac2edd2825622",
+        "topic": [
+          "AAAADwAAAAh0cmFuc2Zlcg==",
+          "AAAAEgAAAAAAAAAAH9ManU+MWiNBF5GNftoGxeTZWhPwQKyfzafJq74EnnI=",
+          "AAAAEgAAAAElRjAMehfA4yn5yGeKJr3QSy8oaaeXPlKcE8wPlyhbxQ==",
+          "AAAADgAAAD1VU0RDOkdCQkQ0N0lGNkxXSzdQN01ERVZTQ1dSN0RQVVdWM05ZM0RUUUVWRkw0TkFUNEFRSDNaTExGTEE1AAAA"
+        ],
+        "value": "AAAAEQAAAAEAAAACAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAABMS0AAAAADwAAAAt0b19tdXhlZF9pZAAAAAAFHTSxDS0x1uA="
+      },
+      "tx": {
+        "status": "SUCCESS",
+        "txHash": "ec67dbdb153eb61c0de8aa2cc9b8d0bf93d18c832b2e42e197bac2edd2825622",
+        "ledger": 6265889
+      },
+      "feeStroops": "6718"
+    }
+  ],
+  "observations": [
+    {
+      "ledger": 6265873,
+      "checked": "2026-12-15T16:43:42.998Z",
+      "payerStroops": "100000000",
+      "receiverStroops": "0",
+      "ownerStroops": "0",
+      "invoices": [
+        {
+          "id": "9268021362913764180",
+          "status": "Awaiting",
+          "receivedStroops": "0",
+          "outstandingStroops": "50000000",
+          "eventIds": []
+        },
+        {
+          "id": "9478999492845501888",
+          "status": "Awaiting",
+          "receivedStroops": "0",
+          "outstandingStroops": "50000000",
+          "eventIds": []
+        },
+        {
+          "id": "2104501596039796448",
+          "status": "Awaiting",
+          "receivedStroops": "0",
+          "outstandingStroops": "50000000",
+          "eventIds": []
+        }
+      ]
+    },
+    {
+      "ledger": 6265875,
+      "checked": "2026-12-15T16:43:55.345Z",
+      "payerStroops": "50000000",
+      "receiverStroops": "50000000",
+      "ownerStroops": "0",
+      "invoices": [
+        {
+          "id": "9268021362913764180",
+          "status": "Awaiting",
+          "receivedStroops": "0",
+          "outstandingStroops": "50000000",
+          "eventIds": []
+        },
+        {
+          "id": "9478999492845501888",
+          "status": "Paid",
+          "receivedStroops": "50000000",
+          "outstandingStroops": "0",
+          "eventIds": [
+            "0026911728205881344-0000000000"
+          ]
+        },
+        {
+          "id": "2104501596039796448",
+          "status": "Awaiting",
+          "receivedStroops": "0",
+          "outstandingStroops": "50000000",
+          "eventIds": []
+        }
+      ]
+    },
+    {
+      "ledger": 6265884,
+      "checked": "2026-12-15T16:44:40.923Z",
+      "payerStroops": "20000000",
+      "receiverStroops": "80000000",
+      "ownerStroops": "0",
+      "invoices": [
+        {
+          "id": "9268021362913764180",
+          "status": "Awaiting",
+          "receivedStroops": "0",
+          "outstandingStroops": "50000000",
+          "eventIds": []
+        },
+        {
+          "id": "9478999492845501888",
+          "status": "Paid",
+          "receivedStroops": "50000000",
+          "outstandingStroops": "0",
+          "eventIds": [
+            "0026911728205881344-0000000000"
+          ]
+        },
+        {
+          "id": "2104501596039796448",
+          "status": "Partial",
+          "receivedStroops": "30000000",
+          "outstandingStroops": "20000000",
+          "eventIds": [
+            "0026911766860603392-0000000000"
+          ]
+        }
+      ]
+    },
+    {
+      "ledger": 6265889,
+      "checked": "2026-12-15T16:45:03.582Z",
+      "payerStroops": "0",
+      "receiverStroops": "100000000",
+      "ownerStroops": "0",
+      "invoices": [
+        {
+          "id": "9268021362913764180",
+          "status": "Awaiting",
+          "receivedStroops": "0",
+          "outstandingStroops": "50000000",
+          "eventIds": []
+        },
+        {
+          "id": "9478999492845501888",
+          "status": "Paid",
+          "receivedStroops": "50000000",
+          "outstandingStroops": "0",
+          "eventIds": [
+            "0026911728205881344-0000000000"
+          ]
+        },
+        {
+          "id": "2104501596039796448",
+          "status": "Paid",
+          "receivedStroops": "50000000",
+          "outstandingStroops": "0",
+          "eventIds": [
+            "0026911766860603392-0000000000",
+            "0026911788335423488-0000000000"
+          ]
+        }
+      ]
+    }
+  ],
+  "restart": {
+    "ledger": 6265893,
+    "hash": "963cb167d2ff6f8909d2611ab3b7beb23101bf3bfdadd95d715269de3c371fcb",
+    "invoices": [
+      {
+        "id": "9268021362913764180",
+        "status": "Awaiting",
+        "receivedStroops": "0",
+        "outstandingStroops": "50000000",
+        "eventIds": []
+      },
+      {
+        "id": "9478999492845501888",
+        "status": "Paid",
+        "receivedStroops": "50000000",
+        "outstandingStroops": "0",
+        "eventIds": [
+          "0026911728205881344-0000000000"
+        ]
+      },
+      {
+        "id": "2104501596039796448",
+        "status": "Paid",
+        "receivedStroops": "50000000",
+        "outstandingStroops": "0",
+        "eventIds": [
+          "0026911766860603392-0000000000",
+          "0026911788335423488-0000000000"
+        ]
+      }
+    ]
+  },
+  "replay": {
+    "fromLedger": 6265874,
+    "seen": [
+      "0026911728205881344-0000000000",
+      "0026911766860603392-0000000000",
+      "0026911788335423488-0000000000"
+    ],
+    "ledger": 6265898,
+    "hash": "9e6c2aaa0ea00bc2df5f7f9d1a8fb6d5988f335b5a40bf599058d14395a67be6",
+    "invoices": [
+      {
+        "id": "9268021362913764180",
+        "status": "Awaiting",
+        "receivedStroops": "0",
+        "outstandingStroops": "50000000",
+        "eventIds": []
+      },
+      {
+        "id": "9478999492845501888",
+        "status": "Paid",
+        "receivedStroops": "50000000",
+        "outstandingStroops": "0",
+        "eventIds": [
+          "0026911728205881344-0000000000"
+        ]
+      },
+      {
+        "id": "2104501596039796448",
+        "status": "Paid",
+        "receivedStroops": "50000000",
+        "outstandingStroops": "0",
+        "eventIds": [
+          "0026911766860603392-0000000000",
+          "0026911788335423488-0000000000"
+        ]
+      }
+    ]
+  }
+}
