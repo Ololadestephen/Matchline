@@ -34,6 +34,8 @@ test('HTTP: authenticated tenant comes from the session, not request data or che
   assert.equal((await request('clients', a, { name: 'Bad origin' }, 'https://other.test')).status, 403);
   assert.deepEqual((await (await request('workspace', b)).json()).clients, []);
   assert.equal((await request(`pay/${'0'.repeat(48)}`, a)).status, 404);
+  assert.equal((await request(`pay/${'0'.repeat(48)}?check=1`)).status, 404);
+  assert.equal((await request('settlement', '', { receiver: 'unbound' })).status, 401);
   await request('logout', a, {});
   assert.equal((await request('workspace', a)).status, 401);
   assert.equal((await request('workspace', b)).status, 200);

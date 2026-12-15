@@ -159,24 +159,17 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
           if (record()) throw new Error('A transaction is already being checked.');
           paint('Rechecking the details. Approve only the reviewed transaction in Varial.');
           const signed = await signReviewed(sdk, wallet, plan, fresh);
-          if (!visible() || storageKey !== key() || record()) throw new Error('The wallet screen changed. Nothing was sent.');
+          if (!visible() || plan !== review || storageKey !== key() || record()) {
+            throw new Error('The wallet screen changed. Nothing was sent.');
+          }
           const saved = { hash: plan.hash, expires: plan.expires, kind: plan.intent.kind, receiver: plan.receiver, source };
           // Save the hash before the only broadcast attempt. Never persist the signed envelope.
           localStorage.setItem(storageKey, JSON.stringify(saved));
           review = undefined;
           progress = 'Submitting once to Stellar testnet...';
           render();
-          try {
-            const response = await server.sendTransaction(signed);
-            if (response.hash === saved.hash && response.status === 'ERROR') {
-              localStorage.removeItem(storageKey);
-              render();
-              throw new Error('Testnet rejected the transaction. Refresh and check the wallet before retrying.');
-            }
-          } catch (error) {
-            if (!record()) throw error;
-            // A transport failure does not establish whether the network accepted the transaction.
-          }
+          // Even an RPC error can leave submission uncertain. Resolve only by the original hash.
+          await server.sendTransaction(signed).catch(() => {});
           await track(sdk, server, saved, 6);
         };
         if (navigator.locks) await navigator.locks.request(storageKey, submit);

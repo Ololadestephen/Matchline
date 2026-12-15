@@ -98,7 +98,8 @@ test('offline: verify receiver bindings and allocate independent payments only t
   assert.equal(store.checkout(linkB.token).invoice.status, 'Partial');
   latestLedger++;
   events = [payment(account(4), 20000000n)];
-  await ledger.refresh(first);
+  await assert.rejects(ledger.refreshCheckout('0'.repeat(48)), /Invoice not found/);
+  await ledger.refreshCheckout(linkB.token);
   const view = store.checkout(linkB.token);
   assert.equal(view.invoice.status, 'Paid');
   assert.deepEqual(view.invoice.payments.map(e => e.payer), [account(3), account(4)]);
@@ -107,6 +108,9 @@ test('offline: verify receiver bindings and allocate independent payments only t
     assert.ok(!JSON.stringify(view).includes(hidden));
   }
   assert.deepEqual(store.workspace(other).invoices, []);
+  const revision = store.merchant(first).revision;
+  await ledger.refreshCheckout(linkA.token);
+  assert.equal(store.merchant(first).revision, revision, 'checkout refresh limit applies across the same receiver');
   oldestLedger = latestLedger + 1;
   latestLedger += 10;
   await assert.rejects(ledger.refresh(first), /Cannot confirm/);

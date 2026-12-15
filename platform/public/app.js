@@ -415,6 +415,7 @@ document.addEventListener('click', event => {
 });
 window.addEventListener('hashchange', () => {
   notice();
+  if (!payment && route()[0] !== 'settlement') wallet.reset();
   if (!payment) render();
   window.scrollTo(0, 0);
 });
