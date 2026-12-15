@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "reconcile": "node reconciliation/cli.ts",
     "start": "node platform/start.ts",
+    "db": "node platform/database.ts",
     "demo": "node web/start.ts",
     "verify:receipts": "node check-receipts.ts",
     "verify:settlement": "node check-settlement.mjs",

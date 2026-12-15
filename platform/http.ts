@@ -36,6 +36,7 @@ export function server(ledger: Ledger, external?: string) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     res.setHeader('Content-Security-Policy', `default-src 'self'; connect-src 'self' ${endpoint}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'`);
     const json = (status: number, data: unknown) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -57,6 +58,17 @@ export function server(ledger: Ledger, external?: string) {
         requireValue(req.headers.origin === origin && req.headers['content-type'] === 'application/json',
           'Invalid request origin or format.', 403);
       } else {
+        if (path === '/healthz') {
+          try {
+            store.db.prepare('SELECT 1 FROM merchants LIMIT 1').get();
+            return json(200, { ok: true });
+          } catch {
+            return json(503, { ok: false });
+          }
+        }
+        if (path.startsWith('/pay/') || path.startsWith('/api/')) {
+          res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+        }
         const file = files.get(path);
         if (file) {
           const type = path.endsWith('.woff2') ? 'font/woff2' : path.endsWith('.svg') ? 'image/svg+xml' :

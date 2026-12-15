@@ -1,9 +1,44 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { request } from 'node:http';
 import test from 'node:test';
 import { server } from './http.ts';
 import { Ledger } from './ledger.ts';
 import { Platform } from './store.ts';
+
+test('HTTPS proxy uses the canonical origin for checkout links and secure session cookies', async t => {
+  const store = new Platform(':memory:');
+  const origin = 'https://invoices.example.org';
+  const app = server(new Ledger(store), origin);
+  await new Promise<void>(resolve => app.listen(0, '127.0.0.1', resolve));
+  t.after(() => { app.close(); store.db.close(); });
+  const address = app.address();
+  assert.ok(address && typeof address !== 'string');
+  const url = `http://127.0.0.1:${address.port}`;
+  const visit = (path: string, cookie = '', host = new URL(origin).host) =>
+    new Promise<{ status?: number; headers: import('node:http').IncomingHttpHeaders; data: string }>((resolve, reject) => {
+      const signup = path === '/api/signup';
+      const req = request(url + path, { method: signup ? 'POST' : 'GET',
+        headers: { host, origin, cookie, 'content-type': 'application/json' } }, res => {
+        let data = '';
+        res.on('data', chunk => { data += chunk; });
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, data }));
+      });
+      req.on('error', reject);
+      req.end(signup ? JSON.stringify({ name: 'Studio', login: 'studio', password: randomUUID() }) : undefined);
+    });
+  assert.equal((await visit('/healthz', '', 'localhost')).status, 403);
+  assert.deepEqual(JSON.parse((await visit('/healthz')).data), { ok: true });
+  const result = await visit('/api/signup');
+  assert.equal(result.status, 200);
+  const cookie = result.headers['set-cookie']![0];
+  assert.match(cookie, /^__Host-matchline=.*; Path=\/; HttpOnly; SameSite=Lax; Max-Age=\d+; Secure$/);
+  assert.equal(JSON.parse((await visit('/api/session', cookie.split(';')[0])).data).origin, origin);
+  const checkout = await visit(`/pay/${'0'.repeat(48)}`);
+  assert.equal(checkout.status, 200);
+  assert.match(String(checkout.headers['x-robots-tag']), /noindex/);
+  assert.ok(checkout.headers['strict-transport-security']);
+});
 
 test('HTTP: authenticated tenant comes from the session, not request data or checkout links', async t => {
   const store = new Platform(':memory:');
