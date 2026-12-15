@@ -22,6 +22,16 @@ CAP-84 lets many W-addresses share one receiver contract. The native Stellar Ass
 
 `npm run verify:receipts` compares both saved receipts with live testnet RPC while the network retains the history. `npm run verify:receipts -- --offline` checks the retained event data only and cannot independently prove network finality. See the [README](README.md#recorded-testnet-proof) for the full evidence list.
 
+## Release check
+
+Tested revision `72d38ee` from a local clone with Node 24.10.0. No wallet, existing browser session or new transfer was used.
+
+- `npm run check` passed TypeScript, browser script syntax and all 28 offline tests. Both receipt checks passed. Live RPC returned exactly two matching transfers in ledgers 6248353 through 6252161, both with `SUCCESS`.
+- In separate Chrome sessions, the 1440px merchant view and 390px signed-out demo showed A awaiting, B paid and C partial. B's expanded receipt matched its transaction hash and invoice ID. C showed 2 test XLM outstanding. Reloading the merchant view preserved all three balances.
+- The Rust test, formatting and Clippy checks passed. `stellar contract build` with CLI 30.0.1 produced a 358-byte receiver matching the [recorded deployment hash](README.md#recorded-testnet-proof).
+
+This checks the original B and C payments. A [fresh-ID repeat](README.md#repeat-with-fresh-ids) requires a separate authorized testnet run.
+
 ## Scope and disclosure
 
 - Target users are freelancers and small agencies. Demand is a hypothesis; no customer interviews or adoption claims are implied.
