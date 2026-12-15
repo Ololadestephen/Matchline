@@ -291,8 +291,10 @@ export class Platform {
     };
     const receivers = { XLM: receiver('XLM'), USDC: receiver('USDC') };
     const clients = this.db.prepare('SELECT id,name,email FROM clients WHERE merchant=? ORDER BY name COLLATE NOCASE').all(id) as Client[];
-    const unmatched = this.db.prepare(`SELECT eventId,asset,ledger,txHash,reason,time,payer,amount FROM transfers
-      WHERE merchant=? AND reason IS NOT NULL ORDER BY ledger DESC`).all(id);
+    const unmatched = this.db.prepare(`SELECT eventId,asset,ledger,txHash,reason,time,payer,amount,
+      CASE json_extract(raw,'$.contractId') WHEN ? THEN 'USDC' WHEN ? THEN 'XLM' END AS sentAsset
+      FROM transfers WHERE merchant=? AND reason IS NOT NULL ORDER BY ledger DESC`)
+      .all(assets.USDC.contract, assets.XLM.contract, id);
     const payouts = this.db.prepare(`SELECT eventId,asset,ledger,txHash,time,amount FROM transfers
       WHERE merchant=? AND bill IS NULL AND reason IS NULL AND amount IS NOT NULL
       ORDER BY ledger DESC,eventId DESC`).all(id);

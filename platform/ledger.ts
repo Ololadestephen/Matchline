@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { Address, Asset, Contract, Keypair, StrKey, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { invoice } from '../invoices.mjs';
-import { merchantTransfer, type Checked } from '../reconciliation/domain.ts';
+import { depositEvidence, merchantTransfer, type Checked } from '../reconciliation/domain.ts';
 import { confirmedTransfers, ledgerHash, testnetHead, type Read } from '../reconciliation/sync.ts';
 import { rpc } from '../rpc.mjs';
 import { assets } from './public/assets.js';
@@ -189,7 +189,8 @@ export class Ledger {
       const fields = [raw, event.ledger, event.txHash, event.ledgerClosedAt, asset];
       if (typeof result === 'string') {
         // Exceptions belong to the receiver's asset feed, never a different invoice or payout.
-        add.run(event.id, merchant, null, null, result, ...fields, null);
+        const evidence = depositEvidence(receiver, checked);
+        add.run(event.id, merchant, null, evidence?.amount ?? null, result, ...fields, evidence?.payer ?? null);
         continue;
       }
       if (result.kind === 'payout') {

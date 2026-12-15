@@ -363,6 +363,12 @@ test('offline: independent checkout scans isolate XLM and USDC payments, excepti
   assert.equal(exceptions.filter(e => e.asset === 'USDC').length, 4);
   assert.ok(exceptions.some(e => e.reason === 'wrong asset: XLM sent to USDC receiver'));
   assert.ok(exceptions.some(e => e.reason === 'wrong asset: USDC sent to XLM receiver'));
+  const wrong = exceptions.find(e => e.reason === 'wrong asset: XLM sent to USDC receiver')!;
+  assert.equal(wrong.sentAsset, 'XLM');
+  assert.equal(wrong.amount, due.toString());
+  assert.equal(wrong.payer, payer);
+  assert.equal(exceptions.filter(e => e.amount === null).length, 2, 'untrusted issuer and contract have no verified amount');
+  assert.equal(store.workspace(id).payouts.length, 0);
   assert.ok(!state.transactions.includes(unrelated.txHash));
   assert.ok(!JSON.stringify(store.checkout(usdcLink.token)).includes(payer));
 

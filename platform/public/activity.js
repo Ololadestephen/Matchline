@@ -123,10 +123,13 @@ function item(state, row, helpers) {
     symbol = `<span class="tile tile-${payout ? 'b' : 'a'}">${icon(payout ? 'wallet' : 'search')}</span>`;
     title = payout ? `<a href="#settlement/${esc(asset)}">Owner payout${icon('next')}</a>` : 'Unmatched transfer';
     status = payout ? 'Collected' : 'Unmatched';
-    value = event.amount == null ? `${esc(asset)} · Amount unknown` : amount(event.amount);
+    value = event.amount == null ? 'Amount unknown' : esc(money(event.amount, event.sentAsset || asset));
     description = payout ? 'Collected to the fixed payout account' :
       `${esc(event.reason || 'No matching invoice')} · Not credited to an invoice`;
     description += ` · Ledger ${esc(event.ledger)}${event.time ? ` · ${esc(timestamp(event.time))}` : ''}`;
+    if (event.sentAsset && event.sentAsset !== asset && event.amount != null) {
+      description += `. This receiver can only pay out ${esc(asset)}. The other asset cannot be withdrawn.`;
+    }
   } else {
     symbol = `<span class="tile tile-a">${icon('time')}</span>`;
     title = `${esc(asset)} updates delayed`;
@@ -147,7 +150,7 @@ function item(state, row, helpers) {
       ${!id ? '' : `<button type="button" class="activity-mark" data-${read ? 'unack' : 'ack'}="${esc(id)}">
         ${read ? `${icon('check')}${review} · Undo` : review}</button>`}
     </div>
-    ${evidence(bill?.payments ?? (event ? [event] : []), asset, bill, payout, receiver, helpers)}
+    ${evidence(bill?.payments ?? (event ? [event] : []), event?.sentAsset || asset, bill, payout, receiver, helpers)}
     ${row.unpaid ? reminder(state, bill, helpers) : ''}
   </article>`;
 }

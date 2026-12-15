@@ -120,6 +120,21 @@ export function classify(pair: Binding, rows: Routes, checked: Checked) {
   return allocate(pair, rows, checked.event.ledger, sacTransfer(checked, 'XLM'));
 }
 
+// A valid deposit can fail invoice matching. Retain the sender and amount for
+// investigation, but never present a malformed or failed transfer as received.
+export function depositEvidence(receiver: string, checked: Checked) {
+  const code = checked.event.contractId === assets.USDC.contract ? 'USDC' : 'XLM';
+  const transfer = sacTransfer(checked, code);
+  if (typeof transfer === 'string' || transfer.to !== receiver) return;
+  const { value } = transfer;
+  const fields = value.type === 'scvMap' ? value.map?.filter(({ key }) =>
+    key.type === 'scvSymbol' && scValToNative(key) === 'amount') : undefined;
+  const amount = fields?.length === 1 ? fields[0].val : value;
+  if (amount.type !== 'scvI128') return;
+  const units: bigint = scValToNative(amount);
+  if (units > 0n) return { payer: transfer.from, amount: units.toString() };
+}
+
 export function merchantTransfer(receiver: string, owner: string, rows: Routes, checked: Checked, asset: AssetCode = 'XLM') {
   const other = asset === 'USDC' ? 'XLM' : 'USDC';
   const code = checked.event.contractId === assets[other].contract ? other : asset;
