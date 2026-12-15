@@ -24,7 +24,7 @@ function money(stroops, asset = 'XLM') {
   return `${(amount / 10000000n).toLocaleString('en-US')}${fraction ? '.' + fraction : ''} ${asset}`;
 }
 const assetOf = b => b.asset ?? 'XLM';
-const receiver = asset => payment ? state.merchant : state.receivers?.[asset] ?? state.merchant;
+const receiver = asset => payment ? state.merchant : state.receivers?.[asset] ?? (asset === 'XLM' ? state.merchant : {});
 const assetOptions = selected => Object.keys(assets).map(a =>
   `<option ${selected === a ? 'selected' : ''}>${a}</option>`).join('');
 const totalsByAsset = (rows, key) => [...new Set(rows.map(assetOf))].map(asset =>
@@ -200,8 +200,8 @@ function invoiceRow(b) {
     ${badge(b)}<span class="chevron">${icon('next')}</span></a>`;
 }
 function onboarding() {
-  const draft = state.invoices[0];
-  const asset = draft?.asset ?? selectedAsset;
+  const asset = selectedAsset;
+  const draft = state.invoices.find(b => !b.issued && assetOf(b) === asset);
   const linked = Boolean(receiver(asset).receiver);
   const steps = [
     [draft ? 'Draft saved' : 'Create an invoice', draft ? `invoice/${draft.key}` : 'new', Boolean(draft)],
@@ -393,9 +393,10 @@ function invoiceView(b) {
       ${b.overpaidStroops !== '0' ? `<div class="warning">Overpaid by ${format(b.overpaidStroops)}. Review the excess before taking further action.</div>` : ''}
       ${invoiceNotes(b, helpers)}
       ${b.note ? `<p><small>Note</small>${esc(b.note)}</p>` : ''}
-      <p class="warning">Stellar testnet only. Do not send real funds. Only the merchant’s payout account can collect test ${asset}. ${asset === 'USDC' ? 'USDC is experimental. Never send XLM to this address.' : ''}</p>
+      <p class="warning">Stellar testnet only. No real funds. ${asset === 'USDC' ? 'USDC is experimental. ' : ''}Only the merchant’s payout account can collect test ${asset}. Other assets sent here cannot be withdrawn.</p>
       ${b.payments.length ? `<h2>Payment receipts</h2>${b.payments.map(p => receipt(p)).join('')}` : ''}
-      <button class="btn ghost small" data-action="print">${icon('paper')}Print / PDF</button>
+      <div class="actions"><button class="btn secondary small" data-action="pdf">${icon('down')}Download PDF</button>
+        <button class="btn ghost small" data-action="print">${icon('paper')}Print</button></div>
     </article>
     <aside class="sheet payment-tools">
       <h2>${title}</h2>
@@ -418,7 +419,7 @@ function payerGuide(b, merchant) {
   const command = `${cli} contract invoke --network testnet --source payer --id ${state.sac} --send=no -- transfer --from "$(${cli} keys address payer)" --to ${b.destination} --amount ${b.outstandingStroops}`;
   return `<details class="cli"><summary>Pay with Stellar CLI instead</summary>
     <p>Use your own funded, disposable Stellar CLI identity named <b>payer</b> in <code>.local/testnet-platform</code>. No memo. Use only one payment method.</p>
-    <p>Simulate first. Verify the W-address, amount and invoice ID ${b.id}. Only if you intend to pay, replace <code>--send=no</code> with <code>--send=yes</code> once in your terminal.</p>
+    <p>Simulate first. Verify the W-address, ${money(b.outstandingStroops, b.asset)} and invoice ID ${b.id}. Only if you intend to pay, replace <code>--send=no</code> with <code>--send=yes</code> once in your terminal.</p>
       ${code(command, 'Copy simulation')}
       <p>If submission times out, look up the original transaction before retrying. A receipt appears after confirmation.</p></details>`;
 }
@@ -656,7 +657,11 @@ document.addEventListener('click', event => {
   }
   if (action === 'print') return window.print();
   void run(button, async () => {
-    if (action === 'read-all' || button.dataset.ack || button.dataset.unack) {
+    if (action === 'pdf') {
+      const bill = payment ? state.invoice : state.invoices.find(b => b.key === route()[1]);
+      const { downloadPDF } = await import('./pdf.js');
+      await downloadPDF(bill, { money, number, units });
+    } else if (action === 'read-all' || button.dataset.ack || button.dataset.unack) {
       const ids = action === 'read-all' ? unreadIds(state) : [button.dataset.ack || button.dataset.unack];
       for (let i = 0; i < ids.length; i += 100) {
         await post('/acknowledge', { ids: ids.slice(i, i + 100), read: !button.dataset.unack });
@@ -742,11 +747,25 @@ async function tick() {
       el.classList.contains('delayed') !== Boolean(stale(receiver(el.dataset.asset))));
     const countChanged = !payment && $('.activity-button')?.getAttribute('aria-label') !== `Activity, ${unreadIds(next).length} unread`;
     if (changed || payoutChanged || activityChanged || staleChanged || countChanged) {
-      const open = [...main.querySelectorAll('details')].map(el => el.open);
+      // Don't carry a reminder preview over to another invoice when the inbox reorders.
+      const open = [...main.querySelectorAll('details')].map(el => el.open && !el.closest('.activity-item'));
       render();
-      main.querySelectorAll('details').forEach((el, i) => { if (open[i]) el.open = true; });
+      main.querySelectorAll('details').forEach((el, i) => { if (open[i] && !el.closest('.activity-item')) el.open = true; });
       if (payoutChanged) toast('Payout history updated');
-      else if (changed) toast('Invoice balances updated');
+      else if (changed) {
+        const prior = new Map((previous.invoices ?? [previous.invoice]).map(b => [b.key, b]));
+        const receipts = (next.invoices ?? [next.invoice]).filter(b => {
+          const before = prior.get(b.key);
+          return before && BigInt(b.receivedStroops) > BigInt(before.receivedStroops);
+        });
+        if (receipts.length === 1) {
+          const bill = receipts[0];
+          const received = BigInt(bill.receivedStroops) - BigInt(prior.get(bill.key).receivedStroops);
+          toast(`${number(bill)} · ${money(received, bill.asset)} received · ${bill.status}`);
+          const target = payment || route()[1] === bill.key ? $('.document') : $(`.row[href="#invoice/${bill.key}"]`);
+          if (bill.status === 'Paid') target?.classList.add('just-paid');
+        } else toast(receipts.length ? `${receipts.length} invoices received payments` : 'Invoices updated');
+      }
     } else document.querySelectorAll('.sync').forEach(el => {
       el.outerHTML = syncLine(receiver(el.dataset.asset));
     });

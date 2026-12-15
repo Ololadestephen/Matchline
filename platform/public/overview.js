@@ -184,12 +184,12 @@ export function overview(state, { esc, money, icon, number, avatar, overdue, hea
       </section>
       <section class="sheet">${aging(ages, outstanding, format)}</section>
       <section class="sheet">
-        <div class="spread"><h2>Follow up</h2>${more('invoices/Outstanding', 'All open')}</div>
+        <div class="spread"><h2>Follow up</h2>${more('activity/reminders', 'Reminders')}</div>
         ${followUp(late, 'Oldest overdue', 'No overdue balances recorded.')}
         ${followUp(upcoming, 'Due next', 'No upcoming due dates.')}
       </section>
       <section class="sheet">
-        <div class="spread"><h2>Recent receipts</h2>${more('receipts', 'All receipts')}</div>
+        <div class="spread"><h2>Recent receipts</h2>${more('activity/payments', 'Payment activity')}</div>
         <div>${receipts.slice(0, 5).map(({ bill, date, amount }) => row(`invoice/${bill.key}`, bill.customer,
           esc(number(bill)), amount, `${dateLabel(date)}, ${date.getUTCFullYear()}`)).join('') ||
           '<p class="subtle">Matched invoice payments will appear here.</p>'}</div>

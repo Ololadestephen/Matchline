@@ -86,7 +86,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .setup { background: var(--paper); border: 1px solid var(--line); border-radius: 20px; padding: 26px 28px; margin: 20px 0 28px; box-shadow: var(--shadow); }
 .setup h2 { color: var(--ink); }
 .setup ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 0; margin: 20px 0; list-style: none; }
-.setup a { display: flex; align-items: center; height: 100%; gap: 12px; border-radius: 14px; padding: 18px; background: var(--page); border: 1px solid var(--line); font-weight: 600; color: var(--ink); text-decoration: none; }
+.setup li a { display: flex; align-items: center; height: 100%; gap: 12px; border-radius: 14px; padding: 18px; background: var(--page); border: 1px solid var(--line); font-weight: 600; color: var(--ink); text-decoration: none; }
 .setup a[href]:hover { border-color: var(--accent); }
 .setup [aria-disabled] { color: var(--muted); }
 .setup a > .icon { margin-left: auto; width: 16px; }
@@ -110,6 +110,10 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .row:last-child { border-radius: 0 0 19px 19px; }
 .row:only-child { border-radius: inherit; }
 .row:hover { background: var(--mist); }
+@media (prefers-reduced-motion: no-preference) {
+  .just-paid { animation: paid-once 1.2s ease-out; }
+}
+@keyframes paid-once { from { box-shadow: inset 5px 0 #179467, inset 0 0 0 100vh #55c49336; } }
 .row + .row { border-top: 1px solid var(--line); }
 .row-main, .money { display: grid; gap: 2px; }
 .money { text-align: right; }
@@ -200,7 +204,7 @@ button:focus-visible { outline-offset: 2px; }
   .merchant .bar { width: calc(100% - 36px); flex-wrap: wrap; gap: 9px; height: auto; padding: 12px 0; }
   .merchant nav { order: 4; width: 100%; justify-content: center; }
   .merchant nav a { padding: 9px 12px; }
-  .setup a { padding: 14px 12px; gap: 8px; }
+  .setup li a { padding: 14px 12px; gap: 8px; }
   .entry .coast { top: 180px; }
 }
 @media (max-width: 760px) {
