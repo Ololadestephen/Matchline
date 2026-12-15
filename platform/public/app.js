@@ -191,7 +191,10 @@ function onboarding() {
   ];
   return `<section class="setup">
     <div class="spread"><h2>Set up your workspace</h2><span>${steps.filter(step => step[2]).length} of 3 complete</span></div>
-    <ol>${steps.map(([title, path, done], i) => `<li><a class="${done ? 'done' : ''}" ${path ? `href="#${path}"` : 'aria-disabled="true"'}><span>${done ? icon('check') : i + 1}</span>${title}${path ? icon('next') : icon('lock')}</a></li>`).join('')}</ol>
+    <ol>${steps.map(([title, path, done], i) => `<li>
+      <a class="${done ? 'done' : ''}" ${path ? `href="#${path}"` : 'aria-disabled="true"'}>
+        <span aria-hidden="true">${done ? icon('check') : i + 1}</span><span>${title}</span>${path ? icon('next') : icon('lock')}
+      </a></li>`).join('')}</ol>
     <p>${!draft ? 'Add a sample client and itemize your work. Drafts are private.' :
       !linked ? 'Connect your Stellar testnet receiver before issuing a draft.' : 'Open a draft, review it and issue it to get your private link.'}</p>
   </section>`;
@@ -305,9 +308,9 @@ function receipt(p, payout = false) {
   const parties = payout
     ? `<dt>From receiver</dt><dd>${esc(state.merchant.receiver)}</dd><dt>To owner</dt><dd>${esc(state.merchant.owner)}</dd>`
     : `<dt>From</dt><dd>${esc(p.payer)}</dd>`;
-  return `<article class="transfer"><div class="spread"><strong>${xlm(p.amount)} ${payout ? 'collected' : 'received'}</strong>
-    <a target="_blank" rel="noreferrer" class="txlink" href="https://stellar.expert/explorer/testnet/tx/${p.txHash}">Stellar Expert ${icon('arrow')}</a></div>
-    <p class="subtle">Ledger ${p.ledger} · ${esc(p.time)}</p>
+  return `<article class="transfer"><div class="spread"><strong>${icon('check')}${xlm(p.amount)} ${payout ? 'collected' : 'received'}</strong>
+    <a target="_blank" rel="noreferrer" class="txlink" href="https://stellar.expert/explorer/testnet/tx/${p.txHash}">Stellar Expert ${icon('external')}</a></div>
+    <p class="subtle">Ledger ${p.ledger} · ${esc(new Date(p.time).toLocaleString())}</p>
     <details><summary>Transfer details</summary><dl>
       ${parties}<dt>Transaction</dt><dd>${p.txHash}</dd><dt>Event ID</dt><dd>${esc(p.eventId)}</dd>
     </dl></details></article>`;
@@ -316,7 +319,7 @@ function receipts() {
   const records = state.invoices.flatMap(b => b.payments.map(p => ({ b, p }))).sort((a, b) => b.p.ledger - a.p.ledger);
   return `${heading('Receipts')}${records.length ? `<div class="summary-band"><span>Confirmed payments · ${records.length}</span>
     <strong>${xlm(sum(state.invoices, 'receivedStroops'))}</strong></div>` : ''}${syncLine(state.merchant)}<div class="stack">
-    ${records.map(({ b, p }) => `<section class="sheet"><a class="spread" href="#invoice/${b.key}"><b>${esc(b.customer)} · ${number(b)}</b>${icon('next')}</a>${receipt(p)}</section>`).join('') ||
+    ${records.map(({ b, p }) => `<section class="sheet"><a class="receipt-link" href="#invoice/${b.key}">${avatar(b.customer)}<b>${esc(b.customer)} · ${number(b)}</b>${icon('next')}</a>${receipt(p)}</section>`).join('') ||
     empty('No confirmed transfers', 'After an invoice receives test XLM, you’ll see the amount and Stellar transaction here.', link('invoices', 'View invoices'))}
     ${state.unmatched.length ? `<h2>Unmatched transfers</h2>${state.unmatched.map(e => `<div class="sheet">${esc(e.reason)} · Ledger ${e.ledger}
       <a href="https://stellar.expert/explorer/testnet/tx/${e.txHash}" target="_blank" rel="noreferrer">${e.txHash}</a></div>`).join('')}` : ''}
@@ -326,30 +329,42 @@ function receipts() {
 function invoiceView(b) {
   const m = state.merchant;
   const url = !payment && b.token ? `${state.origin}/pay/${b.token}` : '';
-  const controls = b.issued ? `${copy(url, 'Copy checkout link')}<a class="btn primary" href="${url}" target="_blank" rel="noreferrer">Open checkout ${icon('arrow')}</a>` :
-    `<a class="btn ghost" href="#edit/${b.key}">Edit draft</a>${m.receiver ? '<button class="btn primary" data-action="issue">Issue invoice</button>' : link('settlement', 'Connect settlement to issue')}`;
-  return `${payment ? '' : back('invoices', 'Invoices')}
+  const paid = b.outstandingStroops === '0';
+  const actions = b.issued ? `<p class="subtle">Anyone with this link can view the invoice. Share it only with your client.</p>
+    <a class="btn primary" href="${url}" target="_blank" rel="noreferrer">Open checkout ${icon('external')}</a>${copy(url, 'Copy checkout link')}` :
+    `<p class="subtle">Review the client and amount. Issuing locks the invoice and creates a private checkout link.</p>
+    ${m.receiver ? '<button class="btn primary" data-action="issue">Issue invoice</button>' : link('settlement', 'Connect settlement to issue')}
+    <a class="btn ghost" href="#edit/${b.key}">Edit draft</a>`;
+  const title = !b.issued ? 'Review draft' : !payment ? 'Private checkout' : paid ? 'No balance due' : 'Payment details';
+  return `${payment ? `<div class="checkout-title">${icon('lock')} Private invoice</div>` : back('invoices', 'Invoices')}
+    <div class="split invoice-layout">
     <article class="sheet document">
-      <div class="spread"><div><p class="eyebrow">${esc(m.name)}</p><h1>${number(b)}</h1></div>${badge(b)}</div>
+      <div class="spread"><div><p class="eyebrow">${avatar(m.name)}${esc(m.name)}</p><h1>${number(b)}</h1></div>${badge(b)}</div>
       <div class="spread"><div><small>Bill to</small><h2>${esc(b.customer)}</h2></div>
-        <div><small>${overdue(b) ? 'Overdue since' : 'Due date'}</small><strong>${esc(b.dueDate)}</strong></div></div>
-      <div class="lines">${b.items.map(item => `<div><span>${esc(item.description)}<small>${item.quantity} × ${xlm(units(item.price))}</small></span>
+        <div><small>${overdue(b) ? 'Overdue since' : 'Due date'}</small><strong>${dueDate(b)}</strong></div></div>
+      <div class="lines"><div class="subtle"><span>Description</span><span>Amount</span></div>${b.items.map(item => `<div><span>${esc(item.description)}<small>${item.quantity} × ${xlm(units(item.price))}</small></span>
         <strong>${xlm(units(item.price) * BigInt(item.quantity))}</strong></div>`).join('')}</div>
-      <div class="amountgrid">${[['Total', b.dueStroops],['Received', b.receivedStroops],['Outstanding', b.outstandingStroops]].map(([name, n]) =>
-        `<div class="metric"><span>${name}</span><strong>${xlm(n)}</strong></div>`).join('')}</div>
+      <div class="amountgrid">${b.issued ? `<div class="metric"><span>Invoice total</span><strong>${xlm(b.dueStroops)}</strong></div>
+        <div class="metric"><span>Received</span><strong>${xlm(b.receivedStroops)}</strong></div>` : ''}
+        <div class="metric total"><span>${b.issued ? 'Outstanding' : 'Draft total'}</span><strong>${xlm(b.issued ? b.outstandingStroops : b.dueStroops)}</strong></div>
+      </div>
       ${b.overpaidStroops !== '0' ? `<div class="warning">Overpaid by ${xlm(b.overpaidStroops)}. Contact the merchant before taking further action.</div>` : ''}
-      ${b.note ? `<p>${esc(b.note)}</p>` : ''}
-      ${!b.issued ? '<p class="subtle">Review the client and amount. Issuing locks the invoice and creates a private checkout link.</p>' :
-        `${syncLine(m)}<div><h2>Invoice address</h2>${code(b.destination, 'Copy address')}</div>
-         <details><summary>Settlement details</summary><dl><dt>Issued</dt><dd>${esc(b.issued)}</dd>
-          <dt>Invoice ID</dt><dd>${b.id}</dd><dt>Receiver</dt><dd>${m.receiver}</dd><dt>Fixed payout</dt><dd>${m.owner}</dd>
-          <dt>XLM contract</dt><dd>${state.sac}</dd></dl></details>`}
-      <p class="warning">Stellar testnet only. Do not send real funds. The merchant controls settlement.</p>
-      <div class="actions">${payment ? '' : controls}<button class="btn ghost" data-action="print">Print / PDF</button></div>
-      ${payment ? wallet.panel() : ''}
-      ${payment && b.outstandingStroops !== '0' && !wallet.unresolved() ? payerGuide(b, m) : ''}
+      ${b.note ? `<p><small>Note</small>${esc(b.note)}</p>` : ''}
+      <p class="warning">Stellar testnet only. Do not send real funds. Only the merchant’s payout account can collect test XLM.</p>
       ${b.payments.length ? `<h2>Payment receipts</h2>${b.payments.map(p => receipt(p)).join('')}` : ''}
-    </article>`;
+      <button class="btn ghost small" data-action="print">${icon('paper')}Print / PDF</button>
+    </article>
+    <aside class="sheet payment-tools">
+      <h2>${title}</h2>
+      ${!payment ? actions : ''}
+      ${b.issued ? `${syncLine(m)}
+        <div><strong>Invoice address</strong>${code(b.destination, 'Copy address')}</div>
+        <details><summary>Settlement details</summary><dl><dt>Issued</dt><dd>${esc(b.issued)}</dd>
+          <dt>Invoice ID</dt><dd>${b.id}</dd><dt>Receiver</dt><dd>${m.receiver}</dd><dt>Fixed payout</dt><dd>${m.owner}</dd>
+          <dt>XLM contract</dt><dd>${state.sac}</dd></dl></details>` : ''}
+      ${payment && (!stale(m) || wallet.unresolved()) ? wallet.panel() : ''}
+      ${payment && !paid && !wallet.unresolved() ? payerGuide(b, m) : ''}
+    </aside></div>`;
 }
 
 const cli = 'stellar --no-cache --config-dir "$PWD/.local/testnet-platform"';
@@ -365,17 +380,25 @@ function payerGuide(b, merchant) {
 function settlement() {
   const m = state.merchant;
   const deploy = `${cli} contract deploy --network testnet --source merchant --wasm target/wasm32v1-none/release/matchline_settlement.wasm --optimize=false -- --owner "$(${cli} keys address merchant)" --asset ${state.sac} --workspace ${m.id}`;
-  return `${heading('Settlement')}<section class="sheet">
+  return `${heading('Settlement')}<div class="split settlement">
+    <section class="sheet">
     ${m.receiver ? `<h2>Verified receiver</h2>${syncLine(m)}
       <p>Test XLM received here can only be collected by the fixed payout account. This includes any unmatched funds.</p>
       <div>Receiver${code(m.receiver)}</div><div>Payout account${code(m.owner)}</div>
+      </section><aside class="sheet">
       ${wallet.panel()}
       ${wallet.unresolved() ? '' : `<details class="cli"><summary>Collect with Stellar CLI instead</summary><p>Simulate with your merchant identity to see the available balance. To collect it, review the destination and change <code>--send=no</code> to <code>--send=yes</code> once. Collection does not change invoice receipts.</p>
       ${code(`${cli} contract invoke --network testnet --source merchant --id ${m.receiver} --send=no -- settle`, 'Copy simulation')}</details>`}
+      </aside></div><section class="sheet payouts">
       <h2>Payout history</h2>
       <p class="subtle">Confirmed transfers from this receiver to your payout account since tracking began. This is not the available balance.</p>
-      ${state.payouts.length ? state.payouts.map(p => receipt(p, true)).join('') : '<p>No confirmed payouts recorded.</p>'}` :
-    `<h2>Connect your own receiver</h2><p>Payments share one contract for this workspace. Your testnet account alone can collect them. Matchline never handles a signing key.</p>
+      ${state.payouts.length ? state.payouts.map(p => receipt(p, true)).join('') : '<p>No confirmed payouts recorded.</p>'}</section>` :
+    `<h2>Connect your own receiver</h2><p>Each invoice has a unique address. All payments arrive in one contract for this workspace.</p>
+     <ul class="steps">
+       <li>${icon('wallet')}<div><strong>Choose a payout account</strong><p>Use a funded Stellar testnet account you control. You can’t change it later.</p></div></li>
+       <li>${icon('lock')}<div><strong>Review before signing</strong><p>Check the owner and network. Matchline never needs your secret key.</p></div></li>
+       <li>${icon('paper')}<div><strong>Issue your first invoice</strong><p>Once your receiver is verified, you can share private checkout links.</p></div></li>
+     </ul></section><aside class="sheet">
      ${wallet.panel()}
      ${wallet.unresolved() ? '' : `<details class="cli"><summary>Use Stellar CLI or link an existing receiver</summary>
      <details><summary>1. Build the settlement contract</summary><p>From the Matchline source directory, use Stellar CLI 30.0.1 and Rust 1.99.1 with the wasm32v1-none target.</p>
@@ -388,8 +411,7 @@ function settlement() {
        ${input('receiver', 'Deployed contract', 'required placeholder="C..." maxlength="56" pattern="C[A-Z2-7]{55}"')}
        <p class="warning">This binding is permanent. Use testnet public addresses only. Never paste a secret key.</p>
        <button class="btn primary">Verify receiver on testnet</button>
-     </form></details>`}`}
-  </section>`;
+     </form></details>`}</aside></div>`}`;
 }
 
 function render() {
@@ -593,8 +615,8 @@ async function tick() {
     const changed = JSON.stringify(previous.invoices ?? previous.invoice) !== JSON.stringify(next.invoices ?? next.invoice);
     const payoutChanged = JSON.stringify(previous.payouts) !== JSON.stringify(next.payouts);
     state = next;
-    if (changed || payoutChanged || previous.merchant.receiver !== next.merchant.receiver ||
-        previous.merchant.stale !== next.merchant.stale || stale(next.merchant) !== stale(previous.merchant)) {
+    const staleChanged = $('.sync') && $('.sync').classList.contains('delayed') !== Boolean(stale(next.merchant));
+    if (changed || payoutChanged || previous.merchant.receiver !== next.merchant.receiver || staleChanged) {
       const open = [...main.querySelectorAll('details')].map(el => el.open);
       render();
       main.querySelectorAll('details').forEach((el, i) => { if (open[i]) el.open = true; });
@@ -614,6 +636,7 @@ document.addEventListener('visibilitychange', tick);
 setInterval(tick, 15000);
 reload().catch(error => {
   main.removeAttribute('aria-busy');
-  notice(error.message);
-  main.innerHTML = '<button class="btn primary" data-action="retry">Retry</button>';
+  document.body.className = payment ? 'checkout' : 'entry';
+  main.innerHTML = empty(payment ? 'Invoice unavailable' : 'Unable to load Matchline',
+    esc(error.message), '<button class="btn primary" data-action="retry">Retry</button>');
 });

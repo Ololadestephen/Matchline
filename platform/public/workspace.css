@@ -73,8 +73,8 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .setup a[href]:hover { border-color: var(--accent); }
 .setup [aria-disabled] { color: var(--muted); }
 .setup a > .icon { margin-left: auto; width: 16px; }
-.setup a span { display: grid; place-items: center; width: 29px; height: 29px; flex: none; background: var(--mist); color: var(--accent); border-radius: 50%; }
-.setup a.done span { color: #116243; background: #dcf6e9; }
+.setup a span:first-child { display: grid; place-items: center; width: 29px; height: 29px; flex: none; background: var(--mist); color: var(--accent); border-radius: 50%; }
+.setup a.done span:first-child { color: #116243; background: #dcf6e9; }
 .sync.delayed, .late { color: var(--amber); }
 .delayed { background: var(--warning); padding: 12px 14px; border-radius: 12px; margin: 12px 0; }
 .sheet .sync { margin: 0; }
@@ -109,37 +109,65 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .empty > strong { font: 600 30px/1 var(--display); }
 .empty p { max-width: 420px; margin: 10px auto 0; color: var(--slate); text-wrap: balance; }
 .empty > .icon { display: block; width: 64px; height: 64px; background: var(--mist); border-radius: 20px; padding: 17px; margin: 0 auto 20px; color: var(--accent); }
-.empty a { margin-top: 20px; }
+.empty .btn { margin-top: 20px; }
 .item { display: grid; grid-template-columns: minmax(0, 1fr) 88px 160px 42px; gap: 12px; align-items: end; }
 .item + .item { margin-top: 12px; }
 .item .btn { padding: 0; height: 44px; }
 .item .btn:hover { color: #9a4027; }
 #total { font: 600 26px/1.1 var(--display); }
 .merchant main:has(form[data-form=draft], form[data-form=client]) { max-width: 850px; }
-.lines { border-top: 1px solid var(--line); }
-.lines > div { display: grid; grid-template-columns: 1fr minmax(0, auto); gap: 16px; padding: 15px 0; border-bottom: 1px solid var(--line); }
+.split { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr); gap: 22px; align-items: start; }
+.split .sheet { margin: 0; }
+.split aside { padding: 24px; gap: 16px; }
+.split details:last-child:not([open]) > summary { padding-bottom: 0; }
+.checkout-title { color: var(--slate); font-size: 14px; font-weight: 500; margin-bottom: 18px; display: flex; align-items: center; gap: 8px; }
+.checkout-title .icon { width: 16px; }
+.payment-tools > .btn { width: 100%; min-height: 46px; }
+.payment-tools .sync { gap: 10px; }
+.payment-tools .sync span { flex: 1 1 156px; font-size: 13px; }
+.document .spread:nth-child(2) { border-top: 1px dashed var(--line); padding-top: 18px; }
+.lines > div { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; padding: 15px 0; border-bottom: 1px solid var(--line); }
+.lines .subtle { padding: 8px 0; }
+.lines .subtle span:last-child { text-align: right; }
 .lines strong { text-align: right; }
 .document small { display: block; color: var(--slate); margin: 3px 0; }
-.document .amountgrid { grid-template-columns: repeat(3, minmax(0,1fr)); }
-.document h2 + .copyline, .copyline { margin-top: 10px; }
-.guide { background: var(--ink); color: white; padding: 24px; border-radius: 16px; display: grid; gap: 12px; }
-.guide summary { color: white; }
-.guide details { border-color: #597488; }
+.document > button { justify-self: start; }
+.amountgrid { display: grid; gap: 10px; }
+.metric { display: flex; align-items: baseline; gap: 12px; justify-content: space-between; color: var(--slate); }
+.metric strong { text-align: right; font-weight: 500; }
+.metric.total { align-items: center; padding: 14px; border-radius: 14px; background: var(--mist); color: var(--ink); }
+.total strong { font: 620 clamp(23px, 2.3vw, 33px)/1 var(--display); letter-spacing: -.02em; }
+.copyline { margin-top: 9px; display: grid; gap: 10px; padding: 13px; background: var(--page); border: 1px solid var(--line); border-radius: 13px; }
+.copyline button { justify-self: start; min-height: 34px; font-size: 13px; }
+.copyline .icon { width: 15px; }
+.receipt-link { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+.receipt-link > .icon { margin-left: auto; }
+.transfer { padding: 20px; background: var(--page); border: 1px solid var(--line); border-radius: 16px; }
+.transfer strong .icon { background: #d4f5e6; color: #096341; padding: 5px; margin-right: 8px; border-radius: 100%; width: 26px; height: 26px; }
+.transfer .subtle { margin-block: 10px 14px; }
+.transfer summary { padding-bottom: 0; }
+.txlink { gap: 4px; font-weight: 500; font-size: 14px; }
+.txlink .icon { width: 16px; }
+.txlink:hover { text-decoration: underline; }
+.transfer dl { margin-top: 16px; }
+dt { font-size: 13px; font-weight: 600; color: var(--slate); }
+dd { margin: 3px 0 12px; overflow-wrap: anywhere; font-size: 14px; }
+.steps { display: grid; gap: 24px; list-style: none; margin: 8px 0; padding: 0; }
+.steps li { display: flex; gap: 16px; }
+.steps .icon { padding: 12px; width: 44px; height: 44px; border-radius: 14px; color: var(--accent); background: var(--mist); }
+.steps p { margin-top: 4px; color: var(--slate); font-size: 15px; }
+.payouts { margin-top: 22px; }
 .wallet {
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: clamp(16px, 3vw, 24px);
-  border-radius: 18px; background: linear-gradient(120deg, #e3f3f9, #f5fbfc); border: 1px solid #c8e2ed;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px;
+  border-radius: 16px; background: linear-gradient(145deg, var(--mist), var(--page)); border: 1px solid var(--line);
 }
-.wallet .spread span { font-size: 13px; font-weight: 600; color: #325e74; }
+.wallet-label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--accent); }
 .wallet p, .cli p { font-size: 15px; color: var(--slate); }
-.wallet > button { justify-self: start; }
 .wallet [role=status]:empty { display: none; }
-.wallet [role=status] { border-left: 3px solid #4786a3; padding-left: 12px; font-weight: 500; }
-.wallet dl { margin: 0; display: grid; gap: 10px; }
-.wallet dt { font-size: 13px; font-weight: 600; color: var(--slate); }
-.wallet dd { margin: 3px 0 0; overflow-wrap: anywhere; font-size: 15px; }
+.wallet [role=status] { border-left: 3px solid var(--accent); padding-left: 12px; font-weight: 500; }
 .wallet .txlink { display: block; overflow-wrap: anywhere; }
 .cli details, .cli form { margin-top: 16px; }
-details p { margin-top: 12px; }
+.cli p { margin-top: 12px; }
 code { font-size: .9em; overflow-wrap: anywhere; }
 button:focus-visible { outline-offset: 2px; }
 @media (max-width: 1160px) {
@@ -150,6 +178,8 @@ button:focus-visible { outline-offset: 2px; }
   .merchant #account .btn span { display: none; }
 }
 @media (max-width: 975px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  main:has(.split) { max-width: 730px; }
   .merchant .bar { width: calc(100% - 36px); flex-wrap: wrap; gap: 9px; height: auto; padding: 12px 0; }
   .merchant nav { order: 4; width: 100%; justify-content: center; }
   .merchant nav a { padding: 9px 12px; }
@@ -187,11 +217,8 @@ button:focus-visible { outline-offset: 2px; }
   .item { grid-template-columns: minmax(0,1fr) minmax(0,1.6fr) 42px; gap: 8px; }
   .item label:first-child { grid-column: 1/-1; }
   .item + .item { border-top: 1px solid var(--line); padding-top: 15px; }
-  .document .amountgrid { grid-template-columns: 1fr; gap: 6px; }
-  .metric { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px; }
-  .metric strong { font-size: 17px; }
-  .guide { padding: 16px; }
-  .copyline code { width: 100%; }
+  .split aside, .wallet, .transfer { padding: 16px; }
+  .metric.total { flex-wrap: wrap; gap: 6px; }
 }
 @media (max-width: 565px) {
   .merchant .bar { width: calc(100% - 24px); }
@@ -209,8 +236,10 @@ button:focus-visible { outline-offset: 2px; }
   .merchant .heading h1 { font-size: 42px; }
 }
 @media print {
-  header, .sky, .backlink, .actions, .sync, button, .guide, .wallet, .cli, #toast, #alert { display: none !important; }
-  main, .sheet { padding: 0; width: 100%; border: 0; box-shadow: none; }
-  .sheet { font-size: 12pt; }
-  .transfer, .lines > div { break-inside: avoid; }
+  :root, :root[data-theme=dark] { color-scheme: light; --paper: white; --page: white; --ink: #102f43; --slate: #364f60; --accent: #174f76; --mist: white; --amber: #633211; }
+  header, .sky, .backlink, .actions, .sync, button, .payment-tools, .checkout-title, #toast, #alert { display: none !important; }
+  main, .sheet, .split { display: block; padding: 0; width: 100%; border: 0; box-shadow: none; }
+  .sheet { font-size: 11pt; }
+  .document > * { margin-bottom: 14pt; }
+  .transfer, .amountgrid, .lines > div { break-inside: avoid; }
 }

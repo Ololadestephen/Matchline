@@ -41,7 +41,8 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
     const pending = record();
     if (!pending && !progress && checkout && state().invoice.outstandingStroops === '0') return '';
     const action = pending?.kind ?? kind();
-    const title = action === 'pay' && !pending ? `Pay ${xlm(state().invoice.outstandingStroops)}` : labels[action];
+    const title = pending ? 'Awaiting confirmation' : review ? 'Review transaction' :
+      action === 'pay' ? `Pay ${xlm(state().invoice.outstandingStroops)}` : labels[action];
     let body;
     if (pending) {
       body = `<p>Check the original transaction before doing anything else. Do not send it again.</p>
@@ -52,6 +53,7 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
       const i = review.intent;
       body = `<dl>${field('Signing account', i.source)}
         ${i.kind === 'pay' ? field('Invoice destination', i.destination) + field('Invoice ID', i.id) : ''}
+        ${i.kind === 'settle' ? field('Fixed payout account', i.owner) : ''}
         ${field('Receiver', review.receiver)}
         ${i.kind === 'deploy' ? field('Contract SHA-256', i.wasm) : field(i.kind === 'pay' ? 'Payment' : 'Simulated payout', xlm(review.amount))}
         ${field('Maximum fee', xlm(review.fee))}</dl>
@@ -66,7 +68,7 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
         ${!progress ? button('connect', 'Connect Varial') : ''}`;
     }
     return `<section class="wallet" aria-label="Browser wallet">
-      <div class="spread"><h2>${title}</h2><span>Testnet · Experimental</span></div>
+      <div><span class="wallet-label">Varial · Testnet · Experimental</span><h2>${title}</h2></div>
       ${body}<p role="status">${esc(progress || message || '')}</p>
     </section>`;
   }
