@@ -1,14 +1,15 @@
 # Matchline
 
-Two invoices, one Stellar testnet receiver. Each asks for 5 test XLM. The native Stellar Asset Contract (SAC) credits the same C-address, but [CAP-84](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md) carries each W-address's u64 ID into the transfer event. There is no memo.
+Matchline is a multi-merchant invoicing app for **Stellar testnet**. Each account has its own client directory, invoices, receipt history and settlement receiver. [CAP-84](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md) carries the invoice's 64-bit ID from its W-address into the transfer event. No memo or amount guessing.
 
-**Review in one minute:** [Judge walkthrough](SUBMISSION.md) · [MIT license](LICENSE). No wallet, sign-in or payment is needed to inspect the recorded demo.
+| Command | Purpose | Data |
+| --- | --- | --- |
+| `npm start` | Merchant platform, client checkout, settlement setup | `merchants.sqlite`, starts empty |
+| `npm run demo` | Original signed-out proof with invoices A, B and C | `matchline.sqlite` and recorded evidence |
 
-> **Testnet only. Test XLM sent here cannot be withdrawn.**
->
-> The receiver only returns its own address. There is no admin, withdrawal or upgrade method. Real settlement would require a new, audited receiver with merchant authorization and a controlled destination.
+The modes are separate. Stop one before starting the other on the default port. Do not use real funds or production keys. **The original demo receiver is permanently non-withdrawable.** The new settlement contract was built and tested locally, not deployed, audited or proven live. The recorded B/C payments do not demonstrate withdrawals.
 
-## Run the workbench
+## Run the platform
 
 Use Node 22.18+ (Node 24 LTS recommended) and npm. From the repository root:
 
@@ -17,19 +18,53 @@ npm ci --ignore-scripts
 npm start
 ```
 
-No environment file is required. [Optional port example](.env.example). Run `npm run check` for offline checks after installation. Use `npm run verify:receipts` to compare both saved receipts with live testnet RPC while history is retained. If history expires, use `npm run verify:receipts -- --offline` to check the retained event data only; this cannot independently prove network finality.
+1. Open [Matchline](http://127.0.0.1:4175/), choose **Create a workspace**, and set a business name, username and unique password. This creates a local account, not a Stellar identity. There is no email verification or password recovery. The server stores salted scrypt verifiers and hashed, expiring session tokens.
+2. Add a client or create one inline. **New invoice** accepts quantities, prices with up to seven decimals, a due date and a customer-facing note. Save and edit a draft or print it to PDF. Use a second browser profile to create an independent merchant.
+3. Open **Settlement** to bind the workspace to a verified receiver. The owner, asset, workspace tag and contract code must match before issuance. A fresh installation has no preconfigured receivers. Drafts need neither a blockchain connection nor a wallet.
+4. Review the draft and choose **Issue invoice**. This freezes the client name and line items, generates a W-address and creates an unguessable checkout link. Anyone with the link can see that invoice, its note, payment addresses and receipts, but not client emails or other invoices. Treat the link as private.
+5. The payer can use their own disposable Stellar CLI account. The app verifies native SAC transfers from independent G-addresses, not a preset payer. **Receipts** lists finalized payments and rejected transfers separately. Outstanding and overdue balances exclude drafts. Dates use UTC.
+
+The process listens on loopback. Checkout URLs are local unless the app runs behind an HTTPS reverse proxy. For a separately approved deployment, set `APP_ORIGIN` to the exact external HTTPS origin, preserve the Host header, forward to the loopback port, and use persistent private storage. Secure cookies require HTTPS in this mode. The server does not install a proxy, expose a tunnel or publish anything. [Optional environment variables](.env.example) must be exported in the shell.
+
+### Settlement setup
+
+Build locally with Stellar CLI 30.0.1, Rust 1.99.1 and `wasm32v1-none`:
+
+```bash
+cargo test --locked --workspace
+stellar contract build --locked --package matchline-settlement
+```
+
+The optimized `matchline_settlement.wasm` SHA-256 is `4ee973cbaabc8f7df9ae5e9261cd2e730ebf5a1363fea2019c8b95b3ed27bba5`. Rebuild with the same toolchain and check this hash before deployment. Different code is rejected. Do not override the hash to accept an unknown receiver.
+
+**Network writes need separate authorization.** Each merchant uses their own funded disposable `merchant` identity in `.local/testnet-platform` on their machine. Each payer uses a separately funded disposable `payer` identity in the same relative directory on their own machine. Never share these directories. For example, after approval, `stellar --config-dir "$PWD/.local/testnet-platform" keys generate merchant --network testnet --fund` creates and funds the merchant identity. Use `payer` instead for the payer. Run all CLI steps from the directory containing that `.local` folder.
+
+- The merchant's **Settlement** page supplies the workspace-specific deployment command. Check the native XLM asset contract, owner and workspace ID first. The deployment requires the owner's authorization. Enter the returned C-address and the public G-address from `stellar --config-dir "$PWD/.local/testnet-platform" keys address merchant` to verify the binding. It cannot be changed later.
+- Checkout provides a `--send=no` simulation for the exact remaining balance. Only change it to `--send=yes` after explicit approval. If submission is uncertain, check the original transaction hash first. The browser never signs or submits a transaction.
+- The merchant can simulate `settle` from **Settlement** and, with separate approval, collect the entire receiver balance to the fixed owner. This includes unmatched and excess deposits. Settlement is not a refund, and does not erase receipt history. No withdrawal from the old demo contract is possible.
+- The server checks connected workspaces approximately every 25 seconds plus scan time. It checks ledger hashes and commits each merchant's transfers and checkpoint together. Keep the process running and back up the database. Expired RPC history, a reset or an unverifiable receiver pauses issuance rather than silently skipping ledgers. There is no automated recovery from a history gap or expired contract storage. This is not a production custody service.
+
+Run `npm run check` for offline checks. Platform tests use isolated accounts, simulated ledger responses and local Soroban authorization tests. A live deployment, payment and payout on the new contract remain unverified.
+
+## Run the original demo
+
+**[Judge walkthrough](SUBMISSION.md) · [MIT license](LICENSE).** No wallet, sign-in or payment is needed to inspect the recorded demo. After dependency installation, use `npm run demo` instead of `npm start`. The rest of this guide refers to the original single-merchant proof, not the platform.
+
+> **Testnet only. Test XLM sent to the demo receiver cannot be withdrawn.** It only returns its own address. There is no admin, withdrawal or upgrade method.
+
+Use `npm run verify:receipts` to compare both saved receipts with live testnet RPC while history is retained. If history expires, use `npm run verify:receipts -- --offline` to check the retained event data only; this cannot independently prove network finality.
 
 - [Merchant workbench](http://127.0.0.1:4175/) — open A, B or C, inspect receipts, or create an invoice with a unique fictitious label and a positive amount (up to seven decimal places). Creation waits for a successful sync and uses its ledger as the payment boundary.
 - [Signed-out demo](http://127.0.0.1:4176/demo) · [Receipts](http://127.0.0.1:4176/receipts) · [Landing page](http://127.0.0.1:4176/welcome). Open B's receipt, expand Technical details, and compare C's remaining amount. The demo lists only the example invoices.
 - Copy a checkout link and open it in a separate browser profile on this computer. `/pay/:id` and `/receipt/:id` request just that invoice. Links include an opaque invoice ID, not a credential. Anyone with the link can see the label. Don't enter private data.
 
-Both listeners are loopback-only. The merchant listener is unauthenticated and intended for a trusted local machine, not hosting. The second port offers no merchant writes. Override the base port with `PORT=4200 npm start`; the read-only listener uses the next port. The default database is `matchline.sqlite`, shared with the CLI. The app checks roughly every 25 seconds while visible, indicates stale results and falls back to labeled historical evidence if a fresh demo database cannot sync. Archived receipts never create credits in SQLite.
+Both demo listeners are loopback-only. The demo merchant listener is unauthenticated and intended for a trusted local machine, not hosting. The second port offers no merchant writes. Override the base port with `PORT=4200 npm run demo`; the read-only listener uses the next port. The default database is `matchline.sqlite`, shared with the CLI. The demo checks roughly every 25 seconds while visible, indicates stale results and falls back to labeled historical evidence if a fresh demo database cannot sync. Archived receipts never create credits in SQLite.
 
 ### Supported payer
 
 The browser checks the ledger but never signs or submits transactions. The Varial/Freighter availability check found no signer in the isolated Chrome session; browser payment was not verified. Only the Stellar CLI path used for B and C is supported. A fresh clone can inspect receipts but does not include the recorded payer's private identity. Other accounts can transfer funds to the contract but their transfers do not count toward these invoices.
 
-For an independent testnet run, use the separately authorized fresh receiver and disposable `demo` identity procedure below. After seeding the pair, run `npm start -- .local/demo/run.sqlite .local/demo/pair.json` in a second terminal instead of starting the built-in demo. Custom pairs use the `demo` alias in `.local/demo`; the built-in run uses `matchline-m1` in `.local/testnet`. Never share either directory. **Copy simulation** prepares a `--send=no` command for the exact outstanding amount. Compare the payer, receiver, invoice ID and amount before any separately approved send. Use only one payment path; don't also pay from the repeat instructions. If submission is uncertain, look up the original hash before retrying. Cancel checking stops the browser request, not a submitted transaction.
+For an independent testnet run, use the separately authorized fresh receiver and disposable `demo` identity procedure below. After seeding the pair, run `npm run demo -- .local/demo/run.sqlite .local/demo/pair.json` in a second terminal instead of starting the built-in demo. Custom pairs use the `demo` alias in `.local/demo`; the built-in run uses `matchline-m1` in `.local/testnet`. Never share either directory. **Copy simulation** prepares a `--send=no` command for the exact outstanding amount. Compare the payer, receiver, invoice ID and amount before any separately approved send. Use only one payment path; don't also pay from the repeat instructions. If submission is uncertain, look up the original hash before retrying. Cancel checking stops the browser request, not a submitted transaction.
 
 ## Recorded testnet proof
 
