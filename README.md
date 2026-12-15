@@ -7,7 +7,7 @@ Matchline is a multi-merchant invoicing app for **Stellar testnet**. Each accoun
 | `npm start` | Merchant platform, client checkout, settlement setup | `merchants.sqlite`, starts empty |
 | `npm run demo` | Original signed-out proof with invoices A, B and C | `matchline.sqlite` and recorded evidence |
 
-The modes are separate. Stop one before starting the other on the default port. Do not use real funds or production keys. **The original demo receiver is permanently non-withdrawable.** The new settlement contract was built and tested locally, not deployed, audited or proven live. The recorded B/C payments do not demonstrate withdrawals.
+The modes are separate. Stop one before starting the other on the default port. Do not use real funds or production keys. **The original demo receiver is permanently non-withdrawable.** The platform's separate owner-authorized receivers completed a [live testnet settlement check](#two-merchant-settlement-check). They are not audited for production use.
 
 ## Run the platform
 
@@ -45,9 +45,20 @@ The optimized `matchline_settlement.wasm` SHA-256 is `4ee973cbaabc8f7df9ae5e9261
 - **Settlement → Payout history** lists finalized native XLM transfers from the verified receiver to its fixed owner, with event ID, ledger, time and transaction link. It is private to the merchant. It starts at the stored checkpoint, not deployment, and is not a balance statement. Updating an existing installation does not backfill earlier withdrawals.
 - The server checks connected workspaces approximately every 25 seconds plus scan time. It checks ledger hashes and commits each merchant's transfers and checkpoint together. Keep the process running and back up the database. Expired RPC history, a reset or an unverifiable receiver pauses issuance rather than silently skipping ledgers. There is no automated recovery from a history gap or expired contract storage. This is not a production custody service.
 
-Run `npm run check` for offline checks. Platform tests use isolated accounts, simulated ledger responses and local Soroban authorization tests. A live deployment, payment and payout on the new contract remain unverified.
+Run `npm run check` for offline checks. Platform tests use isolated accounts and simulated ledger responses. `cargo test --locked --workspace` includes a local Soroban test that rejects collection by the wrong owner.
 
 ### Two-merchant settlement check
+
+On December 15, 2026, two different testnet payers each sent 5 test XLM to a fresh W-address. The first merchant's other 5 XLM invoice never cleared. Each merchant collected from its own receiver, without changing the paid invoices. This used the platform's SQLite store and live reconciler with Stellar CLI signing, not a browser wallet. [Recorded ledger events and restart snapshots](evidence/settlement.json) are separate from the original A/B/C demo and never seed new workspaces.
+
+| Receiver | Payment | Owner payout | Balance after first payout | Final balance |
+| --- | --- | --- | ---: | ---: |
+| [Merchant 1](https://stellar.expert/explorer/testnet/contract/CCVKVQO7A5GCU32UUAU27GR4LACVVFRZGMKDHVWOSVAZTQJZLV2DHX53) | [Ledger 6260414](https://stellar.expert/explorer/testnet/tx/b13782e64b34d04671044d09d51bee3ed3a54825f61f332b4fd58e8e1ec14817) | [Ledger 6260436](https://stellar.expert/explorer/testnet/tx/6db7cfc4a272ba06343e9f6f293b473e2649fd6fcbf3dd4968df09884488be74) | 0 XLM | 0 XLM |
+| [Merchant 2](https://stellar.expert/explorer/testnet/contract/CBA4U6TV4GAIMVSQRG7P7724GCSZQVEKGV2IJAOPUAHGOEU5PA54KQDU) | [Ledger 6260427](https://stellar.expert/explorer/testnet/tx/510db195ee5b0ef25fa526f277fd7dadafa2745fe79f19a0169c5ee92e712952) | [Ledger 6260444](https://stellar.expert/explorer/testnet/tx/99fb0ce06208a4b7a142292702ddf101e23487115d2a61101cee617cd8fadf9e) | 5 XLM | 0 XLM |
+
+`npm run verify:settlement` is read-only. While history is retained, it verifies the WASM upload, both constructors, payment and settlement calls, native transfer events in both directions, and ledger checkpoints through the restart at ledger 6260449. The balances above are historical, not current quotes. `npm run verify:settlement -- --offline` checks the saved event XDR, addresses, allocations and snapshots only; it cannot prove network finality or the deployed code.
+
+### Repeat with new merchants
 
 Use `node --test platform/ledger.test.ts` to exercise the flow offline. A live repeat is separate: obtain explicit approval before any funding, deployment, payment or settlement. Use a new, ignored SQLite file and separate disposable CLI configurations for each participant. Never reuse the original demo receiver.
 

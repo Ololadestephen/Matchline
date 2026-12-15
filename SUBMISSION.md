@@ -6,7 +6,7 @@ Two clients owe the same amount. Which invoice just cleared? Matchline gives eac
 
 With Node 24 LTS and npm, run `npm ci --ignore-scripts` then `npm run demo`. The links below point to your local machine, not a hosted service. This is a replay of recorded testnet payments, not a new payment.
 
-For the separate [multi-merchant platform](README.md#run-the-platform), stop the demo and run `npm start`. It opens an empty workspace after account creation. Its new owner-authorized settlement contract has local tests, not a live payout proof. The following evidence applies only to the original demo.
+For the separate [multi-merchant platform](README.md#run-the-platform), stop the demo and run `npm start`. It opens an empty workspace after account creation. The following walkthrough applies only to the original demo.
 
 1. **0-10s:** Open the [signed-out demo](http://127.0.0.1:4176/demo). A and B each request 5 test XLM.
 2. **10-30s:** Compare A's invoice address with B's. Open B's receipt. Only B is paid in full.
@@ -23,6 +23,12 @@ CAP-84 lets many W-addresses share one receiver contract. The native Stellar Ass
 - **Invoice C — 3 of 5 test XLM:** ledger `6252161`, event `0026852827024388096-0000000000`, transaction [`0e3d3fb59245e8b5f071c4355ac400773461cd223bf176649b58066f39639a22`](https://stellar.expert/explorer/testnet/tx/0e3d3fb59245e8b5f071c4355ac400773461cd223bf176649b58066f39639a22)
 
 `npm run verify:receipts` compares both saved receipts with live testnet RPC while the network retains the history. `npm run verify:receipts -- --offline` checks the retained event data only and cannot independently prove network finality. See the [README](README.md#recorded-testnet-proof) for the full evidence list.
+
+## Can merchants collect?
+
+Yes, on the platform's new receivers. In a [separate testnet run](README.md#two-merchant-settlement-check), two independent payers sent 5 test XLM each. Merchant one collected 5 while merchant two's 5 stayed in place. Merchant two then collected its own 5. Both receivers ended at zero. After restart, both paid invoices stayed paid and the equal-amount control stayed unpaid.
+
+Run `npm run verify:settlement` for read-only RPC verification, or `npm run verify:settlement -- --offline` to inspect [archived evidence](evidence/settlement.json) without checking network finality. The historical demo receiver still cannot release funds.
 
 ## Release check
 
