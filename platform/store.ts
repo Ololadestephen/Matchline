@@ -2,6 +2,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { maxStroops, parseAmount } from '../reconciliation/amount.ts';
 import { totals } from '../reconciliation/domain.ts';
+import { assets } from './public/assets.js';
 
 export class Problem extends Error {
   status: number;
@@ -16,12 +17,19 @@ export function requireValue(value: unknown, message: string, status = 400): ass
 }
 
 export type Input = Record<string, unknown>;
+export type AssetCode = keyof typeof assets;
+export function assetCode(value: unknown = 'XLM'): AssetCode {
+  requireValue(value === 'XLM' || value === 'USDC', 'Select XLM or USDC on Stellar testnet.');
+  return value;
+}
 export type Merchant = {
+  asset: AssetCode;
   id: string; name: string; login: string; receiver: string | null; owner: string | null;
   ledger: number | null; hash: string | null; checked: string | null; stale: number; revision: number;
 };
 export type Client = { id: string; name: string; email: string };
 export type Bill = {
+  asset: AssetCode;
   key: string; number: number; client: string; customer: string; dueDate: string; note: string;
   items: string; dueStroops: string; receivedStroops: string; created: string; issued: string | null;
   token: string | null; id: string | null; destination: string | null; afterLedger: number | null;
@@ -47,6 +55,7 @@ function field(value: unknown, name: string, length: number, optional = false) {
 }
 
 function invoiceInput(input: Input) {
+  const asset = assetCode(input.asset);
   const dueDate = field(input.dueDate, 'due date', 10);
   const date = new Date(`${dueDate}T00:00:00Z`);
   requireValue(Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === dueDate, 'Invalid due date.');
@@ -59,15 +68,15 @@ function invoiceInput(input: Input) {
     const description = field(item.description, 'description', 120);
     let unit: bigint;
     try { unit = parseAmount(item.price); }
-    catch { throw new Problem(400, 'Use a positive XLM price with at most 7 decimal places.'); }
+    catch { throw new Problem(400, `Use a positive ${asset} price with at most 7 decimal places.`); }
     total += unit * BigInt(item.quantity);
     return { description, quantity: item.quantity, price: item.price };
   });
-  requireValue(total <= maxStroops, 'Invoice total exceeds the XLM limit.');
-  return { dueDate, note, items: JSON.stringify(items), due: total.toString() };
+  requireValue(total <= maxStroops, 'Invoice total exceeds the asset limit.');
+  return { asset, dueDate, note, items: JSON.stringify(items), due: total.toString() };
 }
 
-const billColumns = `key,number,client,customer,dueDate,note,items,dueStroops,receivedStroops,
+const billColumns = `key,number,asset,client,customer,dueDate,note,items,dueStroops,receivedStroops,
   created,issued,token,id,destination,afterLedger`;
 
 export class Platform {
@@ -102,6 +111,24 @@ export class Platform {
         time TEXT NOT NULL, payer TEXT, FOREIGN KEY(merchant,bill) REFERENCES bills(merchant,key)
       ) STRICT;
       CREATE INDEX IF NOT EXISTS allocations ON transfers(merchant,bill,ledger);`);
+    this.atomic(() => {
+      // Keep legacy XLM checkpoint rows and invoice references intact.
+      for (const table of ['bills', 'transfers']) {
+        if (!this.db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === 'asset')) {
+          this.db.exec(`ALTER TABLE ${table} ADD COLUMN asset TEXT NOT NULL DEFAULT 'XLM'
+            CHECK (asset IN ('XLM', 'USDC'))`);
+        }
+      }
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS usdc_receivers(
+          id TEXT PRIMARY KEY REFERENCES merchants(id), receiver TEXT UNIQUE, owner TEXT,
+          ledger INTEGER, hash TEXT, checked TEXT, stale INTEGER NOT NULL DEFAULT 0,
+          revision INTEGER NOT NULL DEFAULT 0
+        ) STRICT;
+        INSERT OR IGNORE INTO usdc_receivers(id) SELECT id FROM merchants;
+        CREATE TRIGGER IF NOT EXISTS new_receiver_slot AFTER INSERT ON merchants
+          BEGIN INSERT INTO usdc_receivers(id) VALUES(NEW.id); END;`);
+    });
   }
 
   atomic<T>(work: () => T): T {
@@ -151,8 +178,10 @@ export class Platform {
     this.db.prepare('DELETE FROM sessions WHERE digest=?').run(digest(session));
   }
 
-  merchant(id: string) {
-    const record = this.db.prepare('SELECT id,name,login,receiver,owner,ledger,hash,checked,stale,revision FROM merchants WHERE id=?')
+  merchant(id: string, asset: AssetCode = 'XLM') {
+    const record = this.db.prepare(`SELECT m.id,m.name,m.login,'${assetCode(asset)}' AS asset,
+      r.receiver,r.owner,r.ledger,r.hash,r.checked,r.stale,r.revision
+      FROM merchants m JOIN ${asset === 'XLM' ? 'merchants' : 'usdc_receivers'} r ON m.id=r.id WHERE m.id=?`)
       .get(id) as Merchant | undefined;
     requireValue(record, 'Workspace not found.', 404);
     return record;
@@ -173,20 +202,20 @@ export class Platform {
   }
 
   saveDraft(merchant: string, input: Input, key?: string) {
-    const { dueDate, note, items, due } = invoiceInput(input);
+    const { asset, dueDate, note, items, due } = invoiceInput(input);
     return this.atomic(() => {
       const client = input.client === '' ? this.saveClient(merchant, input).id : field(input.client, 'client', 32);
       const customer = this.db.prepare('SELECT name FROM clients WHERE merchant=? AND id=?').get(merchant, client);
       requireValue(customer, 'Client not found.', 404);
-      const fields = [client, customer.name, dueDate, note, items, due];
+      const fields = [client, customer.name, dueDate, note, items, due, asset];
       if (key) {
-        const saved = this.db.prepare(`UPDATE bills SET client=?,customer=?,dueDate=?,note=?,items=?,dueStroops=?
+        const saved = this.db.prepare(`UPDATE bills SET client=?,customer=?,dueDate=?,note=?,items=?,dueStroops=?,asset=?
           WHERE merchant=? AND key=? AND issued IS NULL`).run(...fields, merchant, key);
         requireValue(saved.changes, 'Draft not found.', 404);
       } else {
         key = token(16);
-        this.db.prepare(`INSERT INTO bills(merchant,key,number,client,customer,dueDate,note,items,dueStroops,created)
-          VALUES(?,?,(SELECT COALESCE(MAX(number),0)+1 FROM bills WHERE merchant=?),?,?,?,?,?,?,?)`)
+        this.db.prepare(`INSERT INTO bills(merchant,key,number,client,customer,dueDate,note,items,dueStroops,asset,created)
+          VALUES(?,?,(SELECT COALESCE(MAX(number),0)+1 FROM bills WHERE merchant=?),?,?,?,?,?,?,?,?)`)
           .run(merchant, key, merchant, ...fields, new Date().toISOString());
       }
       return { key };
@@ -199,8 +228,8 @@ export class Platform {
 
   private view(merchant: string, bill: Bill) {
     const { status, outstandingStroops, overpaidStroops } = totals(bill);
-    const payments = this.db.prepare(`SELECT eventId,amount,ledger,txHash,time,payer FROM transfers
-      WHERE merchant=? AND bill=? ORDER BY ledger,eventId`).all(merchant, bill.key);
+    const payments = this.db.prepare(`SELECT eventId,asset,amount,ledger,txHash,time,payer FROM transfers
+      WHERE merchant=? AND bill=? AND asset=? ORDER BY ledger,eventId`).all(merchant, bill.key, bill.asset);
     return {
       ...bill, items: JSON.parse(bill.items) as Item[], status: bill.issued ? status : 'Draft',
       outstandingStroops, overpaidStroops, payments,
@@ -208,17 +237,21 @@ export class Platform {
   }
 
   workspace(id: string) {
-    const { hash, revision, ...merchant } = this.merchant(id);
+    const receiver = (asset: AssetCode) => {
+      const { hash, revision, ...fields } = this.merchant(id, asset);
+      return fields;
+    };
+    const receivers = { XLM: receiver('XLM'), USDC: receiver('USDC') };
     const clients = this.db.prepare('SELECT id,name,email FROM clients WHERE merchant=? ORDER BY name COLLATE NOCASE').all(id) as Client[];
-    const unmatched = this.db.prepare(`SELECT eventId,ledger,txHash,reason FROM transfers
+    const unmatched = this.db.prepare(`SELECT eventId,asset,ledger,txHash,reason,time,payer,amount FROM transfers
       WHERE merchant=? AND reason IS NOT NULL ORDER BY ledger DESC`).all(id);
-    const payouts = this.db.prepare(`SELECT eventId,ledger,txHash,time,amount FROM transfers
+    const payouts = this.db.prepare(`SELECT eventId,asset,ledger,txHash,time,amount FROM transfers
       WHERE merchant=? AND bill IS NULL AND reason IS NULL AND amount IS NOT NULL
       ORDER BY ledger DESC,eventId DESC`).all(id);
     const invoices = this.bills(id).map(bill => ({
       ...this.view(id, bill), version: bill.issued ? null : draftVersion(bill),
     }));
-    return { merchant, clients, invoices, unmatched, payouts };
+    return { merchant: receivers.XLM, receivers, clients, invoices, unmatched, payouts };
   }
 
   checkout(token: string) {
@@ -227,7 +260,7 @@ export class Platform {
     requireValue(row, 'Invoice not found.', 404);
     const { merchant, ...bill } = row;
     const { key, client, token: ignored, ...invoice } = this.view(merchant, bill);
-    const { name, receiver, owner, checked, stale, ledger } = this.merchant(merchant);
-    return { invoice, merchant: { name, receiver, owner, checked, stale, ledger } };
+    const { name, receiver, owner, checked, stale, ledger, asset } = this.merchant(merchant, bill.asset);
+    return { invoice, asset, sac: assets[asset].contract, merchant: { name, receiver, owner, checked, stale, ledger, asset } };
   }
 }

@@ -5,6 +5,28 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Platform } from './store.ts';
+import { assets } from './public/assets.js';
+
+test('testnet assets stay scoped to their own invoice, receiver, and public payment contract', async t => {
+  const store = new Platform(':memory:');
+  t.after(() => store.db.close());
+  const id = store.identify(await store.authenticate({ login: 'tenant', name: 'Solo', password: randomUUID() }, true));
+  const input = { client: '', name: 'Sample', dueDate: '2028-04-01', items: [
+    { description: 'Artwork', price: '100.0000001', quantity: 2 },
+  ] };
+  assert.throws(() => store.saveDraft(id, { ...input, asset: 'USD' }), /Select XLM or USDC/);
+  store.saveDraft(id, input);
+  const { key } = store.saveDraft(id, { ...input, asset: 'USDC' });
+  store.db.prepare("UPDATE usdc_receivers SET receiver='USDC fixture', ledger=11 WHERE id=?").run(id);
+  store.db.prepare("UPDATE bills SET token='fixture',issued='2027-01-01' WHERE key=?").run(key);
+  const view = store.checkout('fixture');
+  assert.equal(view.invoice.dueStroops, '2000000002');
+  assert.equal(view.sac, assets.USDC.contract);
+  assert.equal(view.merchant.receiver, 'USDC fixture');
+  assert.equal(store.merchant(id).receiver, null);
+  assert.deepEqual(store.workspace(id).invoices.map(b => b.asset), ['USDC', 'XLM']);
+  assert.ok(!('receivers' in view));
+});
 
 test('accounts start empty, isolate clients and drafts, and persist revocable sessions', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'matchline-store-'));
