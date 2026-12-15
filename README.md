@@ -42,9 +42,20 @@ The optimized `matchline_settlement.wasm` SHA-256 is `4ee973cbaabc8f7df9ae5e9261
 - The merchant's **Settlement** page supplies the workspace-specific deployment command. Check the native XLM asset contract, owner and workspace ID first. The deployment requires the owner's authorization. Enter the returned C-address and the public G-address from `stellar --config-dir "$PWD/.local/testnet-platform" keys address merchant` to verify the binding. It cannot be changed later.
 - Checkout provides a `--send=no` simulation for the exact remaining balance. Only change it to `--send=yes` after explicit approval. If submission is uncertain, check the original transaction hash first. The browser never signs or submits a transaction.
 - The merchant can simulate `settle` from **Settlement** and, with separate approval, collect the entire receiver balance to the fixed owner. This includes unmatched and excess deposits. Settlement is not a refund, and does not erase receipt history. No withdrawal from the old demo contract is possible.
+- **Settlement → Payout history** lists finalized native XLM transfers from the verified receiver to its fixed owner, with event ID, ledger, time and transaction link. It is private to the merchant. It starts at the stored checkpoint, not deployment, and is not a balance statement. Updating an existing installation does not backfill earlier withdrawals.
 - The server checks connected workspaces approximately every 25 seconds plus scan time. It checks ledger hashes and commits each merchant's transfers and checkpoint together. Keep the process running and back up the database. Expired RPC history, a reset or an unverifiable receiver pauses issuance rather than silently skipping ledgers. There is no automated recovery from a history gap or expired contract storage. This is not a production custody service.
 
 Run `npm run check` for offline checks. Platform tests use isolated accounts, simulated ledger responses and local Soroban authorization tests. A live deployment, payment and payout on the new contract remain unverified.
+
+### Two-merchant settlement check
+
+Use `node --test platform/ledger.test.ts` to exercise the flow offline. A live repeat is separate: obtain explicit approval before any funding, deployment, payment or settlement. Use a new, ignored SQLite file and separate disposable CLI configurations for each participant. Never reuse the original demo receiver.
+
+1. Connect two independent workspaces to two new settlement contracts. Verify their distinct owners, workspace tags and the pinned WASM hash. Confirm both `settle` simulations return zero before payment.
+2. Issue two 5 test XLM invoices for merchant one and one 5 test XLM invoice for merchant two. Pay only the second invoice of merchant one and the invoice of merchant two, once each, using different payer accounts. Stop on any ambiguous submission and look up the original transaction hash.
+3. Refresh both workspaces. Check that only the intended invoices cleared, each transfer appears once, and each owner simulates exactly 50,000,000 stroops. Stop if either receiver contains anything else.
+4. Settle merchant one only. Verify one payout to its owner and no payout for merchant two. Simulate each balance again: zero and 50,000,000 stroops respectively. Only then settle merchant two. Confirm both remaining balances are zero.
+5. Restart on the same database. Check both payout transaction hashes and event IDs against testnet RPC, verify no duplicate receipts, and confirm the unpaid control invoice is still outstanding. Retain public ledger evidence, not passwords, cookies, checkout links or signed envelopes.
 
 ## Run the original demo
 

@@ -183,12 +183,15 @@ function updateEditor() {
   } catch { $('#total').textContent = 'Check quantity and price'; }
 }
 
-function receipt(p) {
-  return `<article class="transfer"><div class="spread"><strong>${xlm(p.amount)} received</strong>
+function receipt(p, payout = false) {
+  const parties = payout
+    ? `<dt>From receiver</dt><dd>${esc(state.merchant.receiver)}</dd><dt>To owner</dt><dd>${esc(state.merchant.owner)}</dd>`
+    : `<dt>From</dt><dd>${esc(p.payer)}</dd>`;
+  return `<article class="transfer"><div class="spread"><strong>${xlm(p.amount)} ${payout ? 'collected' : 'received'}</strong>
     <a target="_blank" rel="noreferrer" class="txlink" href="https://stellar.expert/explorer/testnet/tx/${p.txHash}">Stellar Expert ${icon('arrow')}</a></div>
     <p class="subtle">Ledger ${p.ledger} · ${esc(p.time)}</p>
     <details><summary>Transfer details</summary><dl>
-      <dt>From</dt><dd>${esc(p.payer)}</dd><dt>Transaction</dt><dd>${p.txHash}</dd><dt>Event ID</dt><dd>${esc(p.eventId)}</dd>
+      ${parties}<dt>Transaction</dt><dd>${p.txHash}</dd><dt>Event ID</dt><dd>${esc(p.eventId)}</dd>
     </dl></details></article>`;
 }
 function receipts() {
@@ -225,7 +228,7 @@ function invoiceView(b) {
       <p class="warning">Stellar testnet only. Do not send real funds. The merchant controls settlement.</p>
       <div class="actions">${payment ? '' : controls}<button class="btn ghost" data-action="print">Print / PDF</button></div>
       ${payment && b.outstandingStroops !== '0' ? payerGuide(b, m) : ''}
-      ${b.payments.length ? `<h2>Payment receipts</h2>${b.payments.map(receipt).join('')}` : ''}
+      ${b.payments.length ? `<h2>Payment receipts</h2>${b.payments.map(p => receipt(p)).join('')}` : ''}
     </article>`;
 }
 
@@ -248,7 +251,10 @@ function settlement() {
       <p>Test XLM received here can only be collected by the fixed payout account. This includes any unmatched funds.</p>
       <div>Receiver${code(m.receiver)}</div><div>Payout account${code(m.owner)}</div>
       <h2>Collect test XLM</h2><p>Only the owner can authorize settlement. Simulate with your merchant identity to see the available balance. To collect it, review the destination and change <code>--send=no</code> to <code>--send=yes</code> once. Collection does not change invoice receipts.</p>
-      ${code(`${cli} contract invoke --network testnet --source merchant --id ${m.receiver} --send=no -- settle`, 'Copy simulation')}` :
+      ${code(`${cli} contract invoke --network testnet --source merchant --id ${m.receiver} --send=no -- settle`, 'Copy simulation')}
+      <h2>Payout history</h2>
+      <p class="subtle">Confirmed transfers from this receiver to your payout account since tracking began. This is not the available balance.</p>
+      ${state.payouts.length ? state.payouts.map(p => receipt(p, true)).join('') : '<p>No confirmed payouts recorded.</p>'}` :
     `<h2>Connect your own receiver</h2><p>Payments share one contract for this workspace. Your testnet account alone can collect them. Matchline never handles a signing key.</p>
      <details open><summary>1. Build the settlement contract</summary><p>From the Matchline source directory, use Stellar CLI 30.0.1 and Rust 1.99.1 with the wasm32v1-none target.</p>
       ${code('stellar contract build --locked --package matchline-settlement')}<p>Expected WASM hash: <code>${state.settlementHash}</code></p></details>
@@ -413,12 +419,14 @@ async function tick() {
     }
     if ($('form') || $('#search')?.value || $('#filter')?.selectedIndex > 0) return;
     const changed = JSON.stringify(previous.invoices ?? previous.invoice) !== JSON.stringify(next.invoices ?? next.invoice);
+    const payoutChanged = JSON.stringify(previous.payouts) !== JSON.stringify(next.payouts);
     state = next;
-    if (changed || previous.merchant.stale !== next.merchant.stale || stale(next.merchant) !== stale(previous.merchant)) {
+    if (changed || payoutChanged || previous.merchant.stale !== next.merchant.stale || stale(next.merchant) !== stale(previous.merchant)) {
       const open = [...main.querySelectorAll('details')].map(el => el.open);
       render();
       main.querySelectorAll('details').forEach((el, i) => { if (open[i]) el.open = true; });
-      if (changed) toast('Invoice balances updated');
+      if (payoutChanged) toast('Payout history updated');
+      else if (changed) toast('Invoice balances updated');
     } else if ($('.sync')) $('.sync').outerHTML = syncLine(next.merchant);
   } catch {
     if (state === previous && previous.merchant.receiver) {
