@@ -83,6 +83,25 @@ async function scanWindow(read: Read, receiver: string, start: number, end: numb
   }
 }
 
+export async function confirmedTransfers(read: Read, receiver: string, start: number, tip: number) {
+  const checked: Checked[] = [];
+  const confirmed = new Map<string, Confirmation>();
+  for (let lo = start; lo <= tip; lo += 10000) {
+    const events = await scanWindow(read, receiver, lo, Math.min(lo + 9999, tip));
+    for (const event of events) {
+      assert.match(event.txHash, /^[0-9a-f]{64}$/);
+      let tx = confirmed.get(event.txHash);
+      if (!tx) {
+        const r = (await read('getTransaction', { hash: event.txHash })) as Confirmation;
+        tx = { status: r.status, ledger: r.ledger, txHash: r.txHash };
+        confirmed.set(event.txHash, tx);
+      }
+      checked.push({ event, tx });
+    }
+  }
+  return checked;
+}
+
 export async function sync(
   store: Store,
   { replay = false, read = rpc as Read, initialAnchor }: { replay?: boolean; read?: Read; initialAnchor?: Anchor } = {},
@@ -105,21 +124,7 @@ export async function sync(
       assert.equal(await ledgerHash(read, initialAnchor.sequence), initialAnchor.hash, 'Bootstrap ledger history changed');
     }
     const anchor = await ledgerHash(read, tip);
-    const checked: Checked[] = [];
-    const confirmed = new Map<string, Confirmation>();
-    for (let lo = start; lo <= tip; lo += 10000) {
-      const events = await scanWindow(read, store.pair.receiver, lo, Math.min(lo + 9999, tip));
-      for (const event of events) {
-        assert.match(event.txHash, /^[0-9a-f]{64}$/);
-        let tx = confirmed.get(event.txHash);
-        if (!tx) {
-          const r = (await read('getTransaction', { hash: event.txHash })) as Confirmation;
-          tx = { status: r.status, ledger: r.ledger, txHash: r.txHash };
-          confirmed.set(event.txHash, tx);
-        }
-        checked.push({ event, tx });
-      }
-    }
+    const checked = await confirmedTransfers(read, store.pair.receiver, start, tip);
     const seen = new Set(checked.map(x => x.event.id));
     for (const e of store.snapshot().events) {
       if (e.ledger >= start) assert.ok(seen.has(e.id), 'Prior event missing from RPC replay');

@@ -1,7 +1,7 @@
 export const endpoint = 'https://soroban-testnet.stellar.org';
 
 export async function rpc(method, params = {}) {
-  if (!['getNetwork', 'getHealth', 'getLedgers', 'getEvents', 'getTransaction'].includes(method)) {
+  if (!['getNetwork', 'getHealth', 'getLedgers', 'getLedgerEntries', 'getEvents', 'getTransaction'].includes(method)) {
     throw new Error('Read-only Stellar RPC');
   }
   const response = await fetch(endpoint, {

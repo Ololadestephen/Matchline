@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Networks, scValToNative, xdr } from '@stellar/stellar-sdk';
+import { Networks, StrKey, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { invoice, sac } from '../invoices.mjs';
 
 export type Seed = ReturnType<typeof invoice>;
@@ -52,7 +52,9 @@ export function balance(row: Row) {
 
 export type Allocation = { id: string; amount: bigint };
 
-export function classify(pair: Pair, rows: Row[], { event: e, tx }: Checked): Allocation | string {
+type Binding = Pick<Pair, 'network' | 'receiver'> & { payer: string | null };
+
+export function classify(pair: Binding, rows: Pick<Row, 'id' | 'afterLedger'>[], { event: e, tx }: Checked): Allocation | string {
   assert.equal(pair.network, Networks.TESTNET);
   assert.ok(typeof e.id === 'string' && e.id.length > 0 && Number.isSafeInteger(e.ledger) && e.ledger > 0);
   assert.match(e.txHash, /^[0-9a-f]{64}$/);
@@ -77,7 +79,7 @@ export function classify(pair: Pair, rows: Row[], { event: e, tx }: Checked): Al
   const [kind, from, to, asset] = topics.map(t => scValToNative(t));
   if (kind !== 'transfer' || asset !== 'native') return 'not a native transfer';
   if (to !== pair.receiver) return 'wrong receiver';
-  if (from !== pair.payer) return 'unsupported payer';
+  if (!StrKey.isValidEd25519PublicKey(from) || (pair.payer !== null && from !== pair.payer)) return 'unsupported payer';
 
   const v = xdr.ScVal.fromXdr(e.value, 'base64');
   if (v.type !== 'scvMap' || !v.map) return 'missing muxed ID';
