@@ -26,6 +26,7 @@ export type Bill = {
   items: string; dueStroops: string; receivedStroops: string; created: string; issued: string | null;
   token: string | null; id: string | null; destination: string | null; afterLedger: number | null;
 };
+export const draftVersion = (bill: Bill) => digest(JSON.stringify(bill));
 type Item = { description: string; quantity: number; price: string };
 
 const token = (bytes = 24) => randomBytes(bytes).toString('hex');
@@ -173,8 +174,8 @@ export class Platform {
 
   saveDraft(merchant: string, input: Input, key?: string) {
     const { dueDate, note, items, due } = invoiceInput(input);
-    const client = field(input.client, 'client', 32);
     return this.atomic(() => {
+      const client = input.client === '' ? this.saveClient(merchant, input).id : field(input.client, 'client', 32);
       const customer = this.db.prepare('SELECT name FROM clients WHERE merchant=? AND id=?').get(merchant, client);
       requireValue(customer, 'Client not found.', 404);
       const fields = [client, customer.name, dueDate, note, items, due];
@@ -211,7 +212,10 @@ export class Platform {
     const clients = this.db.prepare('SELECT id,name,email FROM clients WHERE merchant=? ORDER BY name COLLATE NOCASE').all(id) as Client[];
     const unmatched = this.db.prepare(`SELECT eventId,ledger,txHash,reason FROM transfers
       WHERE merchant=? AND bill IS NULL ORDER BY ledger DESC`).all(id);
-    return { merchant, clients, invoices: this.bills(id).map(bill => this.view(id, bill)), unmatched };
+    const invoices = this.bills(id).map(bill => ({
+      ...this.view(id, bill), version: bill.issued ? null : draftVersion(bill),
+    }));
+    return { merchant, clients, invoices, unmatched };
   }
 
   checkout(token: string) {

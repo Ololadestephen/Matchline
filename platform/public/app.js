@@ -338,18 +338,11 @@ document.addEventListener('submit', event => {
       go('clients');
       toast('Client saved');
     } else if (action === 'draft') {
-      let client = values.client;
-      if (!client) {
-        const saved = await post('/clients', { name: values.name, email: values.email });
-        client = saved.id;
-        $('#client').add(new Option(saved.name, saved.id, true, true));
-        updateEditor();
-      }
       const items = fields.getAll('description').map((description, i) => ({
         description, quantity: Number(fields.getAll('quantity')[i]), price: fields.getAll('price')[i],
       }));
       const saved = await post('/drafts' + (page === 'edit' ? '/' + id : ''), {
-        client, items, dueDate: values.dueDate, note: values.note,
+        client: values.client, name: values.name, email: values.email, items, dueDate: values.dueDate, note: values.note,
       });
       await reload();
       go('invoice/' + saved.key);
@@ -389,7 +382,8 @@ document.addEventListener('click', event => {
       go('login');
     } else if (action === 'issue') {
       if (!window.confirm('Issue this invoice? Its contents and payment address will be fixed.')) return;
-      await post('/issue/' + route()[1], {});
+      const draft = state.invoices.find(bill => bill.key === route()[1]);
+      await post('/issue/' + draft.key, { version: draft.version });
       await reload();
       toast('Invoice issued. Copy its checkout link.');
     } else if (action === 'refresh') {

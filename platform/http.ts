@@ -111,7 +111,7 @@ export function server(ledger: Ledger, external?: string) {
         const issue = /^\/api\/issue\/([a-f0-9]{32})$/.exec(path);
         if (client) return json(200, store.saveClient(id, input, client[1]));
         if (draft) return json(200, store.saveDraft(id, input, draft[1]));
-        if (issue) return json(200, await ledger.issue(id, issue[1]));
+        if (issue) return json(200, await ledger.issue(id, issue[1], input.version));
         if (path === '/api/settlement') {
           await ledger.connect(id, input);
           return json(200, { ok: true });

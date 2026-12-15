@@ -5,7 +5,7 @@ import { invoice, sac } from '../invoices.mjs';
 import { classify, type Checked } from '../reconciliation/domain.ts';
 import { confirmedTransfers, ledgerHash, testnetHead, type Read } from '../reconciliation/sync.ts';
 import { rpc } from '../rpc.mjs';
-import { Platform, Problem, requireValue, type Input, type Merchant } from './store.ts';
+import { Platform, Problem, draftVersion, requireValue, type Input, type Merchant } from './store.ts';
 
 // Optimized output of `stellar contract build --locked --package matchline-settlement`.
 export const settlementHash = '4ee973cbaabc8f7df9ae5e9261cd2e730ebf5a1363fea2019c8b95b3ed27bba5';
@@ -62,16 +62,17 @@ export class Ledger {
     requireValue(saved.changes, 'Receiver already linked.', 409);
   }
 
-  async issue(id: string, key: string) {
+  async issue(id: string, key: string, version: unknown) {
     const draft = this.store.bills(id).find(b => b.key === key && !b.issued);
     requireValue(draft, 'Draft not found.', 404);
+    requireValue(draftVersion(draft) === version, 'Draft changed. Reload and review it again.', 409);
     requireValue(this.store.merchant(id).receiver, 'Connect settlement before issuing an invoice.', 409);
     await this.refresh(id);
     return this.store.atomic(() => {
       const merchant = this.store.merchant(id);
       requireValue(merchant.receiver && merchant.ledger && !merchant.stale, 'Refresh testnet before issuing.', 503);
       const current = this.store.bills(id).find(b => b.key === key);
-      requireValue(JSON.stringify(current) === JSON.stringify(draft), 'Draft changed. Review it again.', 409);
+      requireValue(current && draftVersion(current) === version, 'Draft changed. Reload and review it again.', 409);
       const route = invoice(merchant.receiver);
       const token = randomBytes(24).toString('hex');
       this.store.db.prepare(`UPDATE bills SET id=?,destination=?,afterLedger=?,issued=?,token=?
