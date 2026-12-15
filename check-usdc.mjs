@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { Address, Networks, TransactionBuilder, scValToNative, xdr } from '@stellar/stellar-sdk';
 import proof from './evidence/usdc-payments.json' with { type: 'json' };
+import payout from './evidence/usdc-payout.json' with { type: 'json' };
 import { due, invoice } from './invoices.mjs';
 import { settlementHash } from './platform/ledger.ts';
 import { assets } from './platform/public/assets.js';
@@ -10,6 +11,7 @@ import { rpc } from './rpc.mjs';
 
 const { invoices, deployment, payer, receiver, owner, transfers, observations, restart, replay } = proof;
 const payments = [[1, due], [2, 30_000_000n], [2, 20_000_000n]];
+const collected = payments.reduce((sum, [, amount]) => sum + amount, 0n);
 const hex = value => Buffer.from(value).toString('hex');
 
 function checkCapture() {
@@ -58,6 +60,25 @@ function checkCapture() {
   assert.deepEqual(replay.invoices, restart.invoices);
 }
 
+function checkPayout() {
+  const { event, before, after } = payout;
+  assert.ok(replay.ledger <= before.ledger && before.ledger < event.ledger);
+  assert.ok(event.ledger <= after.ledger && event.ledger <= payout.restart.ledger);
+  assert.ok(payout.restart.ledger <= payout.replay.ledger);
+  assert.deepEqual(merchantTransfer(receiver, owner, invoices, payout, 'USDC'),
+    { kind: 'payout', from: receiver, amount: collected });
+  const balances = point => [point.payerStroops, point.receiverStroops, point.ownerStroops];
+  assert.deepEqual(balances(before), balances(observations.at(-1)));
+  assert.deepEqual(balances(after), ['0', '0', String(collected)]);
+  for (const point of [payout.restart, payout.replay]) {
+    assert.deepEqual(point.invoices, restart.invoices);
+    assert.deepEqual(point.payoutIds, [event.id]);
+  }
+  assert.equal(payout.replay.fromLedger, replay.fromLedger);
+  assert.ok(!replay.seen.includes(event.id));
+  assert.deepEqual(payout.replay.seen, [...replay.seen, event.id]);
+}
+
 async function transaction(hash, ledger, source) {
   const result = await rpc('getTransaction', { hash });
   assert.equal(result.status, 'SUCCESS');
@@ -75,8 +96,10 @@ async function transaction(hash, ledger, source) {
 async function checkTestnet() {
   const head = await testnetHead();
   assert.ok(head.oldestLedger <= deployment.ledger, 'RPC history expired; use --offline');
-  assert.ok(head.latestLedger >= replay.ledger);
-  for (const point of [restart, replay]) assert.equal(await ledgerHash(rpc, point.ledger), point.hash);
+  assert.ok(head.latestLedger >= Math.max(payout.replay.ledger, payout.after.ledger));
+  for (const point of [restart, replay, payout.before, payout.restart, payout.replay]) {
+    assert.equal(await ledgerHash(rpc, point.ledger), point.hash);
+  }
   const deployed = await transaction(deployment.hash, deployment.ledger, owner);
   const creation = deployed.func.createContractV2;
   const meta = xdr.TransactionMeta.fromXdr(deployed.result.resultMetaXdr, 'base64');
@@ -84,8 +107,8 @@ async function checkTestnet() {
   assert.equal(hex(creation.executable.wasmHash.value), settlementHash);
   const [boundOwner, asset, workspace] = creation.constructorArgs.map(v => scValToNative(v));
   assert.deepEqual([boundOwner, asset, hex(workspace)], [owner, proof.assetContract, proof.workspace]);
-  const scanned = await confirmedTransfers(rpc, receiver, deployment.ledger, replay.ledger, owner, 'USDC');
-  assert.deepEqual(scanned, transfers.map(({ event, tx }) => ({ event, tx })));
+  const scanned = await confirmedTransfers(rpc, receiver, deployment.ledger, payout.replay.ledger, owner, 'USDC');
+  assert.deepEqual(scanned, [...transfers, payout].map(({ event, tx }) => ({ event, tx })));
   for (const [i, { event, feeStroops }] of transfers.entries()) {
     const [index, amount] = payments[i];
     const { func, result } = await transaction(event.txHash, event.ledger, payer);
@@ -95,17 +118,27 @@ async function checkTestnet() {
     assert.equal(call.functionName.toString(), 'transfer');
     assert.deepEqual(call.args.map(v => scValToNative(v)), [payer, invoices[index].destination, amount]);
   }
+  const { func, result } = await transaction(payout.event.txHash, payout.event.ledger, owner);
+  const call = func.invokeContract;
+  assert.equal(Address.fromScAddress(call.contractAddress).toString(), receiver);
+  assert.equal(call.functionName.toString(), 'settle');
+  assert.equal(call.args.length, 0);
+  assert.equal(xdr.TransactionResult.fromXdr(result.resultXdr, 'base64').feeCharged.toString(), payout.feeStroops);
+  const settled = xdr.TransactionMeta.fromXdr(result.resultMetaXdr, 'base64');
+  assert.equal(scValToNative(settled.v4.sorobanMeta.returnValue), collected);
 }
 
 const args = process.argv.slice(2);
 assert.ok(!args.length || (args.length === 1 && args[0] === '--offline'), 'Usage: check-usdc.mjs [--offline]');
 checkCapture();
+checkPayout();
 if (args.length) console.log('Historical USDC capture only; network finality not checked.');
 else {
   await checkTestnet();
-  console.log('Stellar testnet verified the receiver deployment and all three memo-free USDC transfers.');
+  console.log('Stellar testnet verified the deployment, three memo-free payments and the owner payout.');
 }
 for (const step of observations) {
   console.log(`Ledger ${step.ledger}: ${step.invoices.map((b, i) => `${invoices[i].number} ${b.status}`).join(', ')}`);
 }
-console.log('Restart and replay snapshots agree: 10 test USDC received, 5 outstanding. No payout in this capture.');
+console.log(`Ledger ${payout.event.ledger}: 10 test USDC collected by the fixed owner. ${payout.event.txHash}`);
+console.log('Restart and replay snapshots agree: three receipts, one payout, 5 test USDC outstanding.');

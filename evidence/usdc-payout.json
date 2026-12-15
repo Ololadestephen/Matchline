@@ -1,0 +1,115 @@
+{
+  "event": {
+    "type": "contract",
+    "ledger": 6265959,
+    "ledgerClosedAt": "2026-12-15T16:50:48Z",
+    "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "id": "0026912088983166976-0000000000",
+    "operationIndex": 0,
+    "transactionIndex": 22,
+    "txHash": "3b00778f20349f9e6bbb65a71f95420b6d9e5192bb327b3ab28c8ad69ceb56cc",
+    "topic": [
+      "AAAADwAAAAh0cmFuc2Zlcg==",
+      "AAAAEgAAAAElRjAMehfA4yn5yGeKJr3QSy8oaaeXPlKcE8wPlyhbxQ==",
+      "AAAAEgAAAAAAAAAAoCngpuUNmFay8RYH0kNwZvBkGSChNM43Sm2jfsxGLR8=",
+      "AAAADgAAAD1VU0RDOkdCQkQ0N0lGNkxXSzdQN01ERVZTQ1dSN0RQVVdWM05ZM0RUUUVWRkw0TkFUNEFRSDNaTExGTEE1AAAA"
+    ],
+    "value": "AAAACgAAAAAAAAAAAAAAAAX14QA="
+  },
+  "tx": {
+    "status": "SUCCESS",
+    "txHash": "3b00778f20349f9e6bbb65a71f95420b6d9e5192bb327b3ab28c8ad69ceb56cc",
+    "ledger": 6265959
+  },
+  "feeStroops": "6412",
+  "before": {
+    "ledger": 6265956,
+    "hash": "5c4c99348b690d1d0d2e6fd8d0d408933eff23690268c9a7051585195810c97a",
+    "receiverStroops": "100000000",
+    "ownerStroops": "0",
+    "payerStroops": "0"
+  },
+  "after": {
+    "ledger": 6265968,
+    "payerStroops": "0",
+    "receiverStroops": "0",
+    "ownerStroops": "100000000"
+  },
+  "restart": {
+    "ledger": 6265966,
+    "hash": "60c8858f838f0a04fd6cb0e0d9f3e818596c65017a39a9ee58ba24b8dd87c7db",
+    "invoices": [
+      {
+        "id": "9268021362913764180",
+        "status": "Awaiting",
+        "receivedStroops": "0",
+        "outstandingStroops": "50000000",
+        "eventIds": []
+      },
+      {
+        "id": "9478999492845501888",
+        "status": "Paid",
+        "receivedStroops": "50000000",
+        "outstandingStroops": "0",
+        "eventIds": [
+          "0026911728205881344-0000000000"
+        ]
+      },
+      {
+        "id": "2104501596039796448",
+        "status": "Paid",
+        "receivedStroops": "50000000",
+        "outstandingStroops": "0",
+        "eventIds": [
+          "0026911766860603392-0000000000",
+          "0026911788335423488-0000000000"
+        ]
+      }
+    ],
+    "payoutIds": [
+      "0026912088983166976-0000000000"
+    ]
+  },
+  "replay": {
+    "fromLedger": 6265874,
+    "seen": [
+      "0026911728205881344-0000000000",
+      "0026911766860603392-0000000000",
+      "0026911788335423488-0000000000",
+      "0026912088983166976-0000000000"
+    ],
+    "ledger": 6265967,
+    "hash": "13e8c67369968dea4816f96b15b52a32465a506f3cad9a04e522a2f1f63a350a",
+    "invoices": [
+      {
+        "id": "9268021362913764180",
+        "status": "Awaiting",
+        "receivedStroops": "0",
+        "outstandingStroops": "50000000",
+        "eventIds": []
+      },
+      {
+        "id": "9478999492845501888",
+        "status": "Paid",
+        "receivedStroops": "50000000",
+        "outstandingStroops": "0",
+        "eventIds": [
+          "0026911728205881344-0000000000"
+        ]
+      },
+      {
+        "id": "2104501596039796448",
+        "status": "Paid",
+        "receivedStroops": "50000000",
+        "outstandingStroops": "0",
+        "eventIds": [
+          "0026911766860603392-0000000000",
+          "0026911788335423488-0000000000"
+        ]
+      }
+    ],
+    "payoutIds": [
+      "0026912088983166976-0000000000"
+    ]
+  }
+}
