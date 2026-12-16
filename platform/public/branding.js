@@ -151,21 +151,27 @@ export function extraFields(bill, profile, { esc, input }) {
   const extras = bill?.extras ?? {};
   const percent = 'inputmode="decimal" maxlength="11" placeholder="0"';
   const rate = value => value === '0' ? '' : value;
+  const optional = extras.billingAddress || extras.terms || extras.interval || bill?.note;
   return `<div class="invoice-extras rule">
     <div class="columns">
       ${input('extraDiscount', 'Discount (%)', percent, rate(extras.discount))}
       ${input('extraTax', 'Tax (%)', percent, rate(extras.tax))}
     </div>
     <p class="subtle">Tax applies after the discount. Each amount rounds to 7 decimal places.</p>
-    ${textarea('extraBilling', 'Client billing address · visible on checkout', extras.billingAddress, esc)}
-    ${textarea('extraTerms', 'Payment terms', extras.terms ?? profile?.terms, esc)}
-    <label>Repeat as a draft
-      <select name="extraInterval">${intervals.map(value =>
-        `<option value="${value}" ${extras.interval === value ? 'selected' : ''}>${value ? value[0].toUpperCase() + value.slice(1) : 'One-time invoice'}</option>`
-      ).join('')}</select>
-    </label>
-    <p class="subtle">Choose an interval to reuse this invoice as a template. You create each draft manually. Nothing is issued or emailed automatically.</p>
-  </div>`;
+  </div>
+  <details class="draft-optional" ${optional ? 'open' : ''}><summary>Client billing, terms, note and repeat</summary>
+    <div class="optional-fields">
+      ${textarea('extraBilling', 'Client billing address · visible on checkout', extras.billingAddress, esc)}
+      ${textarea('extraTerms', 'Payment terms', extras.terms ?? profile?.terms, esc)}
+      ${input('note', 'Note for the client (optional)', 'maxlength="300" placeholder="A short thank you"', bill?.note)}
+      <label>Repeat as a draft
+        <select name="extraInterval">${intervals.map(value =>
+          `<option value="${value}" ${extras.interval === value ? 'selected' : ''}>${value ? value[0].toUpperCase() + value.slice(1) : 'One-time invoice'}</option>`
+        ).join('')}</select>
+      </label>
+      <p class="subtle">Choose an interval to reuse this invoice as a template. You create each draft manually. Nothing is issued or emailed automatically.</p>
+    </div>
+  </details>`;
 }
 
 export function readExtras(form) {
@@ -176,9 +182,9 @@ export function readExtras(form) {
   };
 }
 
-export function adjustedTotal(form, subtotal) {
+export function draftTotals(form, subtotal) {
   const { discount, tax } = readExtras(form);
-  return calculateAdjustments(subtotal, discount, tax).total;
+  return calculateAdjustments(subtotal, discount, tax);
 }
 
 export function brandHeader(bill, { esc, avatar }) {
@@ -195,8 +201,10 @@ export function brandHeader(bill, { esc, avatar }) {
 
 export function invoiceNotes(bill, { esc }) {
   const { billingAddress, terms } = bill.extras ?? {};
-  return [billingAddress && `<p class="invoice-note"><small>Billing address</small>${esc(billingAddress)}</p>`,
-    terms && `<p class="invoice-note"><small>Payment terms</small>${esc(terms)}</p>`].filter(Boolean).join('');
+  return {
+    billing: billingAddress ? `<small class="preline">${esc(billingAddress)}</small>` : '',
+    terms: terms ? `<p class="invoice-note"><small>Payment terms</small>${esc(terms)}</p>` : '',
+  };
 }
 
 export function adjustments(bill, { money, esc }) {

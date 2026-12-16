@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { maxStroops } from '../reconciliation/amount.ts';
 import { validateExtras, validateProfile } from './branding.ts';
-import { adjustedTotal, adjustments, brandHeader, extraFields, invoiceNotes, profileForm, readExtras } from './public/branding.js';
+import { adjustments, brandHeader, draftTotals, extraFields, invoiceNotes, profileForm, readExtras } from './public/branding.js';
 import { Problem } from './store.ts';
 
 // One transparent pixel, for testing inline PNGs only.
@@ -80,10 +80,13 @@ test('profile and draft forms preserve preferences, explicit blank terms and tem
   assert.match(form, /selected>USDC/);
   const fresh = extraFields(null, profile, { esc, input });
   assert.match(fresh, /Net 14/);
-  assert.doesNotMatch(fresh, /name="(name|email|client|note|description|quantity|price|dueDate|asset)"/);
-  const edit = extraFields({ extras: { interval: 'weekly', terms: '', billingAddress: '</textarea><img>' } }, profile, { esc, input });
+  assert.doesNotMatch(fresh, /name="(name|email|client|description|quantity|price|dueDate|asset)"/);
+  const edit = extraFields({ extras: { interval: 'weekly', terms: '', billingAddress: '</textarea><img>' }, note: 'A "quoted" thank you' }, profile, { esc, input });
   assert.doesNotMatch(edit, /Net 14|<img>/);
   assert.match(edit, /value="weekly" selected/);
+  assert.equal(edit.match(/name="note"/g)?.length, 1);
+  assert.match(edit, /A &#34;quoted&#34; thank you/);
+  assert.equal(extraFields(null, profile, { esc, input }).match(/name="note"/g)?.length, 1);
 });
 
 test('draft preview and server agree; checkout shows escaped details and asset-specific amounts, not private recurrence', () => {
@@ -92,7 +95,13 @@ test('draft preview and server agree; checkout shows escaped details and asset-s
     extraBilling: { value: 'Client <HQ>' }, extraTerms: { value: 'Net 7' },
   } };
   const { extras, total } = validateExtras(readExtras(form), 100000000n);
-  assert.equal(adjustedTotal(form, 100000000n), total);
+  const draft = draftTotals(form, 100000000n);
+  assert.equal(draft.total, total);
+  assert.equal(draft.amounts.subtotalStroops, '100000000');
+  assert.equal(draft.amounts.discountStroops, '10000000');
+  assert.equal(draft.amounts.taxStroops, '4500000');
+  assert.equal(draft.amounts.discount, '10');
+  assert.equal(draft.amounts.tax, '5');
   const bill = { extras, asset: 'USDC', profile: { name: 'A&B', address: '<street>', logo: png } };
   const avatar = () => 'fallback';
   const money = (value: string, asset: string) => `${value} ${asset}`;
@@ -101,13 +110,15 @@ test('draft preview and server agree; checkout shows escaped details and asset-s
   assert.match(header, /A&#38;B/);
   assert.doesNotMatch(header, /fallback|<street>/);
   const notes = invoiceNotes(bill, { esc });
-  assert.match(notes, /Client &#60;HQ&#62;/);
-  assert.match(notes, /Net 7/);
-  assert.doesNotMatch(notes, /monthly/);
+  assert.match(notes.billing, /Client &#60;HQ&#62;/);
+  assert.match(notes.terms, /Net 7/);
+  assert.doesNotMatch(notes.billing + notes.terms, /monthly|Billing address/);
+  assert.equal(invoiceNotes({ extras: { terms: 'Net 7' } }, { esc }).billing, '');
+  assert.equal(invoiceNotes({ extras: { billingAddress: 'HQ' } }, { esc }).terms, '');
   const detail = adjustments(bill, { money, esc });
   assert.match(detail, /Subtotal.*100000000 USDC.*Discount \(10%\).*−10000000 USDC.*Tax \(5%\).*4500000 USDC/);
   assert.doesNotMatch(detail, /94500000/);
   assert.equal(adjustments({}, { money, esc }), '');
-  assert.equal(invoiceNotes({}, { esc }), '');
+  assert.deepEqual(invoiceNotes({}, { esc }), { billing: '', terms: '' });
   assert.match(brandHeader({ merchant: { name: 'Legacy' } }, { esc, avatar }), /fallback.*Legacy/s);
 });

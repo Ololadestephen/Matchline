@@ -2,7 +2,7 @@ import { createWallet } from './wallet.js';
 import { assets } from './assets.js';
 import { overview, downloadCSV } from './overview.js';
 import { activity, unreadIds, reminder, reminderText } from './activity.js';
-import { profileForm, bindProfile, readProfile, extraFields, readExtras, adjustedTotal,
+import { profileForm, bindProfile, readProfile, extraFields, readExtras, draftTotals,
   adjustments, brandHeader, invoiceNotes } from './branding.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -194,12 +194,14 @@ const dueDate = bill => new Date(`${bill.dueDate}T00:00:00Z`).toLocaleDateString
   day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
 });
 function invoiceRow(b) {
-  return `<a class="row" href="#invoice/${b.key}">
-    ${avatar(b.customer)}<span class="row-main"><strong>${esc(b.customer)}</strong>
-    <span class="client">${number(b)} · ${overdue(b) ? '<b class="late">Overdue</b>' : 'Due'} ${dueDate(b)}</span></span>
-    <span class="money"><strong>${money(b.dueStroops, b.asset)}</strong>
-      <span>${!b.issued ? 'Not issued' : b.status === 'Overpaid' ? `${money(b.overpaidStroops, b.asset)} excess` :
-        b.status === 'Paid' ? 'Paid in full' : `${money(b.outstandingStroops, b.asset)} outstanding`}</span></span>
+  const balance = !b.issued || b.outstandingStroops === '0' || b.outstandingStroops === b.dueStroops
+    ? (b.status === 'Overpaid' ? `${money(b.overpaidStroops, b.asset)} excess` : '')
+    : `${money(b.outstandingStroops, b.asset)} outstanding`;
+  return `<a class="row register-row" href="#invoice/${b.key}">
+    <span class="cell-client">${avatar(b.customer)}<span class="row-main"><strong>${esc(b.customer)}</strong>
+    <span class="client">${number(b)}</span></span></span>
+    <span class="cell-due${overdue(b) ? ' is-late' : ''}">${overdue(b) ? `<b class="late">Overdue · </b>` : ''}${dueDate(b)}</span>
+    <span class="money"><strong>${money(b.dueStroops, b.asset)}</strong>${balance ? `<span>${balance}</span>` : ''}</span>
     ${badge(b)}<span class="chevron">${icon('next')}</span></a>`;
 }
 function onboarding() {
@@ -226,22 +228,24 @@ function searchBox(label) {
   return `<label class="search">${icon('search')}<input type="search" id="search" aria-label="${label}" placeholder="${label}"></label>`;
 }
 function invoices() {
-  const issued = state.invoices.filter(b => b.issued && assetOf(b) === selectedAsset);
+  const mine = state.invoices.filter(b => assetOf(b) === selectedAsset);
+  const issued = mine.filter(b => b.issued);
   const outstanding = issued.filter(b => b.outstandingStroops !== '0');
   const late = issued.filter(overdue);
-  return `${heading('Invoices', `<div class="actions"><select id="invoice-asset" aria-label="Invoice asset">${assetOptions(selectedAsset)}</select>${link('new', `${icon('plus')}New invoice`)}</div>`)}
-    <div class="overview">
+  const strip = issued.length ? `<div class="overview">
       ${[['Outstanding', 'time', outstanding], ['Received', 'received', issued.filter(b => b.payments.length)], ['Overdue', 'paper', late]].map(([label, symbol, bills]) =>
-        `<button type="button" data-status="${label}" ${!state.invoices.length ? 'disabled' : ''}>
+        `<button type="button" data-status="${label}">
           <span>${icon(symbol)}${label}</span><strong>${money(sum(bills, label === 'Received' ? 'receivedStroops' : 'outstandingStroops'), selectedAsset)}</strong>
           <small>${bills.length} invoice${bills.length === 1 ? '' : 's'}</small></button>`).join('')}
-    </div>
-    ${syncLine(receiver(selectedAsset))}${!state.invoices.some(b => b.issued) ? onboarding() : ''}
-    ${!state.invoices.length ? '' :
-    `<div class="filters">${searchBox('Find a client or invoice')}
+    </div>` : '';
+  const register = `<div class="invoice-register"><div class="filters">${searchBox('Find a client or invoice')}
       <select id="filter" aria-label="Filter invoices">${['All invoices', 'Outstanding', 'Received', 'Overdue', 'Draft', 'Awaiting', 'Partial', 'Paid', 'Overpaid'].map(v => `<option>${v}</option>`).join('')}</select>
       <select id="sort" aria-label="Sort invoices"><option>Newest first</option><option>Due date</option><option>Largest balance</option></select></div>
-      <div class="stack list" id="results"></div>`}`;
+      <div class="register-head" aria-hidden="true"><span>Client</span><span>Due date</span><span>Amount</span><span class="status-head">Status</span><span></span></div>
+      <div class="stack list" id="results"></div></div>`;
+  return `${heading('Invoices', `<div class="actions"><select id="invoice-asset" aria-label="Invoice asset">${assetOptions(selectedAsset)}</select>${mine.length ? link('new', `${icon('plus')}New invoice`) : ''}</div>`)}
+    ${strip}${syncLine(receiver(selectedAsset))}
+    ${mine.length ? register : empty(`No ${selectedAsset} invoices yet`, 'Save a draft in one testnet asset, then issue it to share a private checkout link.', link('new', `${icon('plus')}New ${selectedAsset} invoice`))}`;
 }
 function filter() {
   const q = $('#search').value.toLowerCase().trim();
@@ -260,7 +264,11 @@ function filter() {
     const balance = b => b.issued ? BigInt(b.outstandingStroops) : 0n;
     rows.sort((a, b) => balance(a) === balance(b) ? 0 : balance(a) > balance(b) ? -1 : 1);
   }
-  $('#results').innerHTML = rows.map(invoiceRow).join('') || empty(`No matching ${selectedAsset} invoices`, 'Try another asset, client or status.');
+  const html = rows.map(invoiceRow).join('');
+  const head = $('.register-head');
+  if (head) head.hidden = !html;
+  $('#results').innerHTML = html || empty(`No matching ${selectedAsset} invoices`, 'Try another search or status.',
+    '<button type="button" class="btn secondary" data-action="clear-filters">Clear filters</button>');
 }
 
 function clientRow(c) {
@@ -294,28 +302,50 @@ function itemRow(item = { description: '', price: '', quantity: 1 }) {
     ${input('description','Description','required maxlength="120" placeholder="Design services"',item.description)}
     ${input('quantity','Qty','type="number" required min="1" max="1000000" step="1"',item.quantity)}
     ${input('price','Unit price','inputmode="decimal" required placeholder="0.00" maxlength="20"',item.price)}
+    <output class="line-amount" aria-hidden="true"></output>
     <button class="btn small ghost" type="button" aria-label="Remove item" data-action="remove">${icon('remove')}</button>
   </div>`;
 }
 function editor(bill, client, duplicate = false) {
-  const selected = bill?.client || client;
+  const selected = bill?.client || (state.clients.some(c => c.id === client) ? client : state.clients.length ? '' : 'new');
   const date = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
-  return `${back('invoices', 'Invoices')}<form data-form="draft" method="post" class="sheet">
-    <div class="spread"><h1>${duplicate ? `Copy ${number(bill)}` : bill ? `Edit ${number(bill)}` : 'New invoice'}</h1>${badge({status:'Draft'})}</div>
-    <div class="spread draft-currency"><label>Invoice asset<select name="asset">${assetOptions(bill?.asset ?? selectedAsset)}</select></label>
-      <p class="subtle">All prices use one testnet asset. Changing asset doesn’t convert prices.</p></div>
-    <div class="columns"><label>Bill to<select name="client" id="client">
-      ${state.clients.map(c => `<option value="${c.id}" ${selected === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
-      <option value="">+ New client</option></select></label>
-      ${input('dueDate','Due date','type="date" required',duplicate ? nextDue(bill, date) : bill?.dueDate || date)}</div>
-    <fieldset id="inline-client">${clientFields()}</fieldset>
-    <h2 class="rule">Line items</h2>
-    <div id="items">${bill ? bill.items.map(itemRow).join('') : itemRow()}</div>
-    <div class="spread"><button type="button" class="btn small secondary" data-action="add">${icon('plus')}Add item</button>
-      <strong id="total" aria-live="polite"></strong></div>
-    ${extraFields(bill, state.profile, helpers)}
-    ${input('note','Note for the client (optional)','maxlength="300" placeholder="A short thank you"',bill?.note)}
-    <div class="spread rule"><p class="subtle">${icon('lock')} Drafts stay private until issued.</p><button class="btn primary">Save draft${icon('arrow')}</button></div>
+  const editing = bill && !duplicate;
+  const title = duplicate ? `Copy ${number(bill)}` : editing ? `Edit ${number(bill)}` : 'New invoice';
+  return `${back('invoices', 'Invoices')}
+  <div class="spread draft-heading"><h1>${title}</h1>${badge({ status: 'Draft' })}</div>
+  <form data-form="draft" method="post" class="draft-form">
+    <div class="draft-layout">
+      <div class="sheet draft-fields">
+        <div class="columns draft-meta">
+          <label>Bill to<select name="client" id="client" required>
+            <option value="" disabled ${selected ? '' : 'selected'}>Choose a client</option>
+            ${state.clients.map(c => `<option value="${c.id}" ${selected === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+            <option value="new" ${selected === 'new' ? 'selected' : ''}>+ New client</option></select></label>
+          ${input('dueDate','Due date','type="date" required',duplicate ? nextDue(bill, date) : bill?.dueDate || date)}
+          <label>Asset<select name="asset">${assetOptions(bill?.asset ?? selectedAsset)}</select></label>
+        </div>
+        <p class="subtle asset-hint">Prices use one testnet asset. Changing the asset doesn\u2019t convert prices.</p>
+        <fieldset id="inline-client">${clientFields()}</fieldset>
+        <h2 class="rule">Line items</h2>
+        <div id="items">${bill ? bill.items.map(itemRow).join('') : itemRow()}</div>
+        <div><button type="button" class="btn small secondary" data-action="add">${icon('plus')}Add item</button></div>
+        ${extraFields(bill, state.profile, helpers)}
+      </div>
+      <aside class="sheet draft-summary">
+        <div class="summary-head"><svg viewBox="0 0 120 14" preserveAspectRatio="none" aria-hidden="true"><path d="M0 9q15-8 30 0t30 0 30 0 30 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <h2>Draft summary</h2></div>
+        <dl class="summary-meta">
+          <div><dt>Client</dt><dd id="summary-client"></dd></div>
+          <div><dt>Due</dt><dd id="summary-due"></dd></div>
+        </dl>
+        <div id="draft-items" class="summary-items"></div>
+        <div id="draft-breakdown"></div>
+        <strong id="total" aria-live="polite"></strong>
+        <button class="btn primary" type="submit">Save draft${icon('arrow')}</button>
+        <a class="cancel-link" href="#${editing ? `invoice/${bill.key}` : 'invoices'}">Cancel</a>
+        <p class="subtle">${icon('lock')} Drafts stay private until issued. Use sample client details.</p>
+      </aside>
+    </div>
   </form>`;
 }
 function nextDue(bill, fallback) {
@@ -334,15 +364,52 @@ function nextDue(bill, fallback) {
 }
 function updateEditor() {
   const inline = $('#inline-client');
-  inline.disabled = inline.hidden = Boolean($('#client').value);
+  if (!inline) return;
+  inline.disabled = inline.hidden = $('#client').value !== 'new';
   const lines = [...document.querySelectorAll('.item')];
-  for (const row of lines) row.querySelector('button').disabled = lines.length === 1;
+  for (const row of lines) row.querySelector('button[data-action=remove]').disabled = lines.length === 1;
+  const form = inline.form;
+  const asset = form.elements.asset.value;
+  const select = $('#client');
+  const clientName = select.value === 'new'
+    ? inline.querySelector('[name=name]').value.trim() || 'New client'
+    : select.value ? select.selectedOptions[0]?.textContent : '';
+  $('#summary-client').textContent = clientName || 'Choose a client';
+  const due = form.elements.dueDate.value;
+  $('#summary-due').textContent = due ? new Date(`${due}T00:00:00Z`).toLocaleDateString('en', {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+  }) : 'No due date';
+  let subtotal = 0n;
+  let anyPriced = false;
+  const rows = [];
   try {
-    const total = lines.reduce((n, row) => n + units(row.querySelector('[name=price]').value || '0') *
-      BigInt(row.querySelector('[name=quantity]').value), 0n);
-    const form = inline.form;
-    $('#total').textContent = `Total: ${money(adjustedTotal(form, total), form.elements.asset.value)}`;
-  } catch { $('#total').textContent = 'Check prices, quantities and rates'; }
+    for (const row of lines) {
+      const priceInput = row.querySelector('[name=price]');
+      const qty = row.querySelector('[name=quantity]');
+      if (!qty.validity.valid || !Number.isSafeInteger(qty.valueAsNumber)) throw Error('Invalid quantity');
+      const price = priceInput.value;
+      if (price) anyPriced = true;
+      const unit = units(price || '0');
+      const quantity = qty.valueAsNumber;
+      const amount = unit * BigInt(quantity);
+      rows.push({ description: row.querySelector('[name=description]').value.trim(), quantity, unit, amount });
+      row.querySelector('.line-amount').textContent = money(amount, asset);
+      subtotal += amount;
+    }
+    if (subtotal > 9223372036854775807n) throw Error('The invoice is too large.');
+    const { total, amounts } = draftTotals(form, subtotal);
+    if (total > 9223372036854775807n) throw Error('The invoice is too large.');
+    if (total <= 0n && anyPriced) throw Error('The total must be above zero.');
+    $('#draft-breakdown').innerHTML = adjustments({ extras: amounts, asset }, helpers);
+    $('#total').textContent = `Total: ${money(total, asset)}`;
+    $('#draft-items').innerHTML = rows.map(row =>
+      `<div class="summary-line"><span>${esc(row.description || 'Line item')}<small>${row.quantity} \u00d7 ${esc(money(row.unit, asset))}</small></span><strong>${esc(money(row.amount, asset))}</strong></div>`).join('');
+  } catch {
+    $('#draft-breakdown').innerHTML = '';
+    $('#draft-items').innerHTML = '';
+    $('#total').textContent = 'Check prices, quantities and rates';
+    for (const row of lines) row.querySelector('.line-amount').textContent = '';
+  }
 }
 
 function receipt(p, payout = false) {
@@ -372,30 +439,36 @@ function receipts() {
 function invoiceView(b) {
   const asset = assetOf(b);
   const m = receiver(asset);
+  const notes = invoiceNotes(b, helpers);
+  const hasAdjustments = [b.extras?.discount, b.extras?.tax].some(value => value && value !== '0');
   const format = n => money(n, asset);
   const url = !payment && b.token ? `${state.origin}/pay/${b.token}` : '';
   const paid = b.outstandingStroops === '0';
   const actions = b.issued ? `<p class="subtle">Anyone with this link can view the invoice. Share it only with your client.</p>
-    <a class="btn primary" href="${url}" target="_blank" rel="noreferrer">Open checkout ${icon('external')}</a>${copy(url, 'Copy checkout link')}` :
+    <button type="button" class="btn primary" data-copy="${esc(url)}">${icon('copy')}Copy checkout link</button>
+    <a class="btn secondary" href="${url}" target="_blank" rel="noreferrer">Open checkout ${icon('external')}</a>` :
     `<p class="subtle">Review the client and amount. Issuing locks the invoice and creates a private checkout link.</p>
-    ${m.receiver ? '<button class="btn primary" data-action="issue">Issue invoice</button>' : link(`settlement/${asset}`, `Enable ${asset} payments`)}
-    <a class="btn ghost" href="#edit/${b.key}">Edit draft</a>`;
+    ${m.receiver ? `<button class="btn primary" data-action="issue">Issue invoice${icon('arrow')}</button>` : link(`settlement/${asset}`, `Enable ${asset} payments ${icon('arrow')}`)}
+    <a class="btn secondary" href="#edit/${b.key}">Edit draft</a>`;
   const title = !b.issued ? 'Review draft' : !payment ? 'Private checkout' : paid ? 'No balance due' : 'Payment details';
   return `${payment ? `<div class="checkout-title">${icon('lock')} Private invoice</div>` : back('invoices', 'Invoices')}
+    ${payment && !paid ? `<button type="button" class="btn primary jump-pay" data-action="pay-jump">${icon('down')}Jump to payment</button>` : ''}
     <div class="split invoice-layout">
     <article class="sheet document">
       <div class="spread"><div>${brandHeader({ ...b, merchantName: m.name }, helpers)}<h1>${number(b)}</h1></div>${badge(b)}</div>
-      <div class="spread"><div><small>Bill to</small><h2>${esc(b.customer)}</h2></div>
-        <div><small>${overdue(b) ? 'Overdue since' : 'Due date'}</small><strong>${dueDate(b)}</strong></div></div>
-      <div class="lines"><div class="subtle"><span>Description</span><span>Amount</span></div>${b.items.map(item => `<div><span>${esc(item.description)}<small>${item.quantity} × ${format(units(item.price))}</small></span>
+      <div class="spread billto"><div><small>Bill to</small><h2>${esc(b.customer)}</h2>
+        ${notes.billing}</div>
+        <div class="dates">${b.issued ? `<small>Issued</small><strong>${new Date(b.issued).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</strong>` : ''}
+        <small>${overdue(b) ? 'Overdue since' : 'Due date'}</small><strong class="${overdue(b) ? 'late' : ''}">${dueDate(b)}</strong></div></div>
+      <div class="lines"><div class="subtle linehead"><span>Description</span><span>Amount</span></div>${b.items.map(item => `<div><span>${esc(item.description)}<small>${item.quantity} × ${format(units(item.price))}</small></span>
         <strong>${format(units(item.price) * BigInt(item.quantity))}</strong></div>`).join('')}</div>
-      <div class="amountgrid">${adjustments(b, helpers)}${b.issued ? `<div class="metric"><span>Invoice total</span><strong>${format(b.dueStroops)}</strong></div>
+      <div class="amountgrid">${hasAdjustments ? adjustments(b, helpers) : ''}${b.issued ? `<div class="metric"><span>Invoice total</span><strong>${format(b.dueStroops)}</strong></div>
         <div class="metric"><span>Received</span><strong>${format(b.receivedStroops)}</strong></div>` : ''}
         <div class="metric total"><span>${b.issued ? 'Outstanding' : 'Draft total'}</span><strong>${format(b.issued ? b.outstandingStroops : b.dueStroops)}</strong></div>
       </div>
       ${b.overpaidStroops !== '0' ? `<div class="warning">Overpaid by ${format(b.overpaidStroops)}. Review the excess before taking further action.</div>` : ''}
-      ${invoiceNotes(b, helpers)}
-      ${b.note ? `<p><small>Note</small>${esc(b.note)}</p>` : ''}
+      ${notes.terms}
+      ${b.note ? `<p class="invoice-note"><small>Note</small>${esc(b.note)}</p>` : ''}
       <p class="warning">Stellar testnet only. No real funds. ${asset === 'USDC' ? 'USDC is experimental. ' : ''}Only the merchant’s payout account can collect test ${asset}. Other assets sent here cannot be withdrawn.</p>
       ${b.payments.length ? `<h2>Payment receipts</h2>${b.payments.map(p => receipt(p)).join('')}` : ''}
       <div class="actions"><button class="btn secondary small" data-action="pdf">${icon('down')}Download PDF</button>
@@ -405,14 +478,14 @@ function invoiceView(b) {
       <h2>${title}</h2>
       ${!payment ? `${actions}<a class="btn secondary" href="#duplicate/${b.key}">${icon('copy')}${b.extras?.interval ? `Next ${b.extras.interval} draft` : 'Duplicate as draft'}</a>
         ${reminder(state, b, helpers)}` : ''}
+      ${payment && (!stale(m) || wallet.unresolved()) ? wallet.panel() : ''}
+      ${payment && !paid && !wallet.unresolved() ? payerGuide(b, m) : ''}
       ${b.issued ? `${syncLine(m)}
         <div><strong>Invoice address</strong>${code(b.destination, 'Copy address')}</div>
         <details><summary>Settlement details</summary><dl><dt>Issued</dt><dd>${esc(b.issued)}</dd>
           <dt>Invoice ID</dt><dd>${b.id}</dd><dt>Receiver</dt><dd>${m.receiver}</dd><dt>Fixed payout</dt><dd>${m.owner}</dd>
           <dt>${asset} contract</dt><dd>${assets[asset].contract}</dd>
           ${assets[asset].issuer ? `<dt>Testnet issuer</dt><dd>${assets[asset].issuer}</dd>` : ''}</dl></details>` : ''}
-      ${payment && (!stale(m) || wallet.unresolved()) ? wallet.panel() : ''}
-      ${payment && !paid && !wallet.unresolved() ? payerGuide(b, m) : ''}
     </aside></div>`;
 }
 
@@ -593,7 +666,7 @@ document.addEventListener('submit', event => {
         description, quantity: Number(fields.getAll('quantity')[i]), price: fields.getAll('price')[i],
       }));
       const saved = await post('/drafts' + (page === 'edit' ? '/' + id : ''), {
-        client: values.client, name: values.name, email: values.email, items, dueDate: values.dueDate, note: values.note,
+        client: values.client === 'new' ? '' : values.client, name: values.name, email: values.email, items, dueDate: values.dueDate, note: values.note,
         asset: values.asset, extras: readExtras(form),
       });
       await reload();
@@ -639,6 +712,13 @@ document.addEventListener('click', event => {
     button.setAttribute('aria-pressed', String(field.type === 'text'));
     return;
   }
+  if (action === 'clear-filters') {
+    $('#search').value = '';
+    $('#filter').value = 'All invoices';
+    filter();
+    $('#search').focus();
+    return;
+  }
   if (button.dataset.status) {
     $('#filter').value = button.dataset.status;
     $('#search').value = '';
@@ -659,6 +739,12 @@ document.addEventListener('click', event => {
     return updateEditor();
   }
   if (action === 'print') return window.print();
+  if (action === 'pay-jump') {
+    const target = $('.payment-tools');
+    target?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+    target?.querySelector('button, summary, a')?.focus({ preventScroll: true });
+    return;
+  }
   void run(button, async () => {
     if (action === 'pdf') {
       const bill = payment ? state.invoice : state.invoices.find(b => b.key === route()[1]);
