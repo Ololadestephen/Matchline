@@ -108,13 +108,15 @@ async function api(path, data) {
 }
 
 const sections = { how: 'How it works', example: 'Example', faq: 'FAQ' };
+const homeRoute = page => !payment && (!page || Object.hasOwn(sections, page));
 const navigation = Object.entries(sections).map(([id, label]) => `<a href="#${id}">${label}</a>`).join('');
 function landing() {
+  const start = state ? link('overview', `Open workspace ${icon('arrow')}`) : link('signup', `Create a workspace ${icon('arrow')}`);
   return `<section class="landing-hero">
     <p class="network">${icon('stellar')}Stellar testnet</p>
     <h1>Know who paid.<br>See who <span>owes you.<svg viewBox="0 0 350 21" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16Q145-5 344 12M48 17Q200 4 302 15"/></svg></span></h1>
     <p class="subhead">Create invoices, share a private payment link, and track what’s still owed. No more matching payments by hand.</p>
-    <div class="actions">${link('signup', `Create a workspace ${icon('arrow')}`)}
+    <div class="actions">${start}
       <a class="btn secondary" href="#example">See an example ${icon('down')}</a></div>
     <p class="caption">Testnet only · XLM and experimental USDC · No real funds</p>
   </section>
@@ -148,7 +150,8 @@ function landing() {
       <details><summary>Who can collect the funds?</summary><p>Each asset has a separate receiver with a fixed payout account. Only its owner can collect. Never share a wallet secret with Matchline.</p></details>
     </div>
   </section>
-  <section class="closing"><h2>Start with your first invoice.</h2>${link('signup', `Get started ${icon('arrow')}`)}</section>
+  <section class="closing"><h2>${state ? 'Back to your workspace.' : 'Start with your first invoice.'}</h2>
+    ${state ? start : link('signup', `Get started ${icon('arrow')}`)}</section>
   <footer><a class="brand" href="/"><img src="/mark.svg" alt="" width="30" height="30">Matchline</a>
     ${navigation}<span>Stellar testnet only</span></footer>`;
 }
@@ -473,12 +476,12 @@ function render() {
   const searchFocus = document.activeElement === $('#search');
   const sameRoute = main.dataset.route === location.hash;
   main.dataset.route = location.hash;
-  const merchant = !payment && state?.merchant;
+  const home = homeRoute(page);
+  const merchant = !payment && !home && state?.merchant;
   if (merchant) {
     selectedAsset ??= state.profile?.preferredAsset ?? 'XLM';
     if (page === 'settlement' && Object.hasOwn(assets, key)) selectedAsset = key;
   }
-  const home = !payment && !state && (!page || Object.hasOwn(sections, page));
   main.removeAttribute('aria-busy');
   $('nav').setAttribute('aria-label', merchant ? 'Workspace' : 'Main');
   $('nav').id = 'navigation';
@@ -490,10 +493,10 @@ function render() {
   $('#account').innerHTML = merchant ? `<a href="#activity" class="icon-btn activity-button" ${page === 'activity' ? 'aria-current="page"' : ''} aria-label="Activity, ${count} unread" title="Activity and reminders">${icon('bell')}${count ? `<b>${count > 99 ? '99+' : count}</b>` : ''}</a>
     <a href="#profile" class="icon-btn" ${page === 'profile' ? 'aria-current="page"' : ''} aria-label="Business profile" title="Business profile">${icon('profile')}</a>
     <button class="btn ghost small" aria-label="Sign out" data-action="logout">${icon('logout')}<span>Sign out</span></button>` :
-    home ? `<a href="#login">Sign in</a>${link('signup', 'Get started')}<button type="button" class="icon-btn menu" aria-controls="navigation" aria-expanded="false" aria-label="Menu" data-action="menu">${icon('menu')}</button>` :
+    home ? `${state ? '<a class="workspace-link" href="#overview">Workspace</a>' : `<a href="#login">Sign in</a>${link('signup', 'Get started')}`}<button type="button" class="icon-btn menu" aria-controls="navigation" aria-expanded="false" aria-label="Menu" data-action="menu">${icon('menu')}</button>` :
     payment ? '' : page === 'signup' ? '<a class="btn ghost small" href="#login">Sign in</a>' : link('signup', 'Get started');
   $('nav').classList.remove('open');
-  document.body.className = merchant ? 'merchant' : payment ? 'checkout' : home ? 'home' : 'entry';
+  document.body.className = home ? 'home' : merchant ? 'merchant' : payment ? 'checkout' : 'entry';
   if (payment) main.innerHTML = invoiceView(state.invoice);
   else if (home) main.innerHTML = landing();
   else if (!state) main.innerHTML = accountView(page === 'signup');
@@ -719,6 +722,10 @@ window.addEventListener('hashchange', () => {
     document.getElementById(route()[0]).scrollIntoView();
     return;
   }
+  if (document.body.classList.contains('home') && state && !homeRoute(route()[0])) {
+    location.reload();
+    return;
+  }
   if (!payment && route()[0] !== 'settlement') wallet.reset();
   window.scrollTo(0, 0);
   if (!payment) render();
@@ -734,6 +741,10 @@ async function tick() {
     if (pending || state !== previous) return;
     if (!next || next.merchant.id !== previous.merchant.id) {
       location.reload();
+      return;
+    }
+    if (homeRoute(route()[0])) {
+      state = next;
       return;
     }
     if ($('form:not(details form)') || $('details[open] form')) return;
@@ -770,7 +781,7 @@ async function tick() {
       el.outerHTML = syncLine(receiver(el.dataset.asset));
     });
   } catch {
-    if (state === previous) {
+    if (state === previous && !homeRoute(route()[0])) {
       for (const m of Object.values(previous.receivers ?? [previous.merchant])) if (m.receiver) m.stale = 1;
       if (!$('form:not(details form)') && !$('details[open] form')) render();
       notice('Connection lost. Showing the last verified balances.');
