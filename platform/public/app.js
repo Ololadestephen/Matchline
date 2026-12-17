@@ -2,6 +2,7 @@ import { createWallet } from './wallet.js';
 import { assets } from './assets.js';
 import { overview, downloadCSV } from './overview.js';
 import { activity, unreadIds, reminder, reminderText } from './activity.js';
+import { clientDirectory, clientProfile, clientResults } from './clients.js';
 import { profileForm, bindProfile, readProfile, extraFields, readExtras, draftTotals,
   adjustments, brandHeader, invoiceNotes } from './branding.js';
 
@@ -59,7 +60,7 @@ const paths = {
   profile: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 6 0 0 1 16 0',
 };
 const icon = key => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
-const back = (route, label) => `<a class="backlink" href="#${route}">${icon('back')}${label}</a>`;
+const back = (route, label) => `<a class="backlink" href="#${route}">${icon('back')}${esc(label)}</a>`;
 const link = (route, label) => `<a class="btn primary" href="#${route}">${label}</a>`;
 const badge = b => `<span class="badge ${b.status.toLowerCase()}">${b.status === 'Paid' ? icon('check') : ''}${b.status}</span>`;
 const input = (name, label, attributes, value = '') => `<label>${label}<input name="${name}" ${attributes} value="${esc(value)}"></label>`;
@@ -73,7 +74,7 @@ $('#theme').innerHTML = icon('moon') + icon('sun');
 $('.network').insertAdjacentHTML('afterbegin', icon('stellar'));
 let state, pending = false, messageTimer, refreshing = false;
 let selectedAsset, period = '30d';
-const helpers = { esc, money, icon, number, avatar, overdue, heading, link, onboarding, syncLine, input, copy, stale };
+const helpers = { esc, money, icon, number, avatar, overdue, heading, link, onboarding, syncLine, input, copy, stale, back, invoiceRow, searchBox, empty, receipt, totalsByAsset };
 const wallet = createWallet({
   api, esc, xlm: money, toast, reload, render,
   state: () => !state || payment ? state : {
@@ -251,8 +252,7 @@ function invoices() {
 function filter() {
   const q = $('#search').value.toLowerCase().trim();
   if (route()[0] === 'clients') {
-    $('#results').innerHTML = state.clients.filter(c => `${c.name} ${c.email}`.toLowerCase().includes(q)).map(clientRow).join('') ||
-      empty('No matching clients', 'Try another name or email address.');
+    $('#results').innerHTML = clientResults(state, helpers, q, $('#client-filter')?.value ?? 'All clients');
     return;
   }
   const status = $('#filter').value;
@@ -272,28 +272,15 @@ function filter() {
     '<button type="button" class="btn secondary" data-action="clear-filters">Clear filters</button>');
 }
 
-function clientRow(c) {
-  const open = state.invoices.filter(b => b.client === c.id && b.issued && b.outstandingStroops !== '0');
-  return `<a class="row client-row" href="#client/${c.id}">${avatar(c.name)}
-    <span class="row-main"><strong>${esc(c.name)}</strong><span class="client">${esc(c.email || 'No email')}</span></span>
-    <span class="money"><strong>${totalsByAsset(open, 'outstandingStroops')}</strong><span>${open.length} outstanding</span></span>
-    <span class="chevron">${icon('next')}</span></a>`;
-}
-function clients() {
-  return `${heading('Clients', link('client', `${icon('plus')}Add client`))}
-    ${state.clients.length ? `<div class="filters">${searchBox('Search by name or email')}</div>
-      <div class="stack list" id="results">${state.clients.map(clientRow).join('')}</div>` :
-      empty('Keep your clients together', 'Save contact details here to reuse them on new invoices. Email and addresses stay private.', link('client', 'Add your first client'))}`;
-}
 function clientForm(client) {
-  return `${back('clients', 'Clients')}<form class="sheet" method="post" data-form="client">
+  const target = client ? `client/${client.id}` : 'clients';
+  return `${back(target, client ? client.name : 'Clients')}<form class="sheet" method="post" data-form="client">
     <h1>${client ? 'Edit client' : 'New client'}</h1>
     ${clientFields(client)}
     <label>Saved billing address (optional)<textarea class="invoice-text" name="billingAddress" rows="3" maxlength="300">${esc(client?.billingAddress ?? '')}</textarea></label>
     <p class="subtle">${icon('lock')} Email stays private. The saved address appears on checkout only if you copy it onto an invoice. Existing invoices won’t change.</p>
-    <div class="actions"><button class="btn primary">Save client</button>${client ? `<a class="btn secondary" href="#new/${client.id}">${icon('plus')}New invoice</a>` : ''}</div>
-  </form>${client ? `<h2 class="section">Invoice history</h2><div class="stack list">${state.invoices.filter(b => b.client === client.id).map(invoiceRow).join('') ||
-    empty('No invoices yet', 'Create a draft to get started.')}</div>` : ''}`;
+    <div class="actions"><button class="btn primary">Save client</button><a class="cancel-link" href="#${target}">Cancel</a></div>
+  </form>`;
 }
 function clientFields(client) {
   return `<div class="columns">${input('name','Client name','maxlength="80" required',client?.name)}
@@ -313,6 +300,7 @@ function editor(bill, client, duplicate = false) {
   const date = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
   const editing = bill && !duplicate;
   const title = duplicate ? `Copy ${number(bill)}` : editing ? `Edit ${number(bill)}` : 'New invoice';
+  const cancel = bill ? `invoice/${bill.key}` : selected && selected !== 'new' ? `client/${selected}` : 'invoices';
   return `${back('invoices', 'Invoices')}
   <div class="spread draft-heading"><h1>${title}</h1>${badge({ status: 'Draft' })}</div>
   <form data-form="draft" method="post" class="draft-form">
@@ -345,7 +333,7 @@ function editor(bill, client, duplicate = false) {
         <div id="draft-breakdown"></div>
         <strong id="total" aria-live="polite"></strong>
         <button class="btn primary" type="submit">Save draft${icon('arrow')}</button>
-        <a class="cancel-link" href="#${editing ? `invoice/${bill.key}` : 'invoices'}">Cancel</a>
+        <a class="cancel-link" href="#${esc(cancel)}">Cancel</a>
         <p class="subtle">${icon('lock')} Drafts stay private until issued. Use sample client details.</p>
       </aside>
     </div>
@@ -464,7 +452,7 @@ function invoiceView(b) {
     <div class="split invoice-layout">
     <article class="sheet document">
       <div class="spread"><div>${brandHeader({ ...b, merchantName: m.name }, helpers)}<h1>${number(b)}</h1></div>${badge(b)}</div>
-      <div class="spread billto"><div><small>Bill to</small><h2>${esc(b.customer)}</h2>
+      <div class="spread billto"><div><small>Bill to</small><h2>${!payment && b.client ? `<a class="billto-link" href="#client/${esc(b.client)}">${esc(b.customer)}</a>` : esc(b.customer)}</h2>
         ${notes.billing}</div>
         <div class="dates">${b.issued ? `<small>Issued</small><strong>${new Date(b.issued).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</strong>` : ''}
         <small>${overdue(b) ? 'Overdue since' : 'Due date'}</small><strong class="${overdue(b) ? 'late' : ''}">${dueDate(b)}</strong></div></div>
@@ -552,7 +540,7 @@ function settlement() {
 }
 
 function render() {
-  const [page, key] = route();
+  const [page, key, tab] = route();
   const filters = [...document.querySelectorAll('.filters :is(input, select)')].map(el => [el.id, el.value]);
   const searchFocus = document.activeElement === $('#search');
   const sameRoute = main.dataset.route === location.hash;
@@ -587,8 +575,15 @@ function render() {
       main.innerHTML = `${back('overview','Overview')}${profileForm(state.profile, helpers)}`;
       bindProfile($('[data-form=profile]'));
     } else if (page === 'activity') main.innerHTML = activity(state, helpers, key);
-    else if (page === 'clients') main.innerHTML = clients();
-    else if (page === 'client') main.innerHTML = clientForm(state.clients.find(c => c.id === key));
+    else if (page === 'clients') main.innerHTML = clientDirectory(state, helpers);
+    else if (page === 'client') {
+      const client = key ? state.clients.find(c => c.id === key) : null;
+      if (!key) main.innerHTML = clientForm(null);
+      else if (client && tab === 'edit') main.innerHTML = clientForm(client);
+      else if (client && (!tab || tab === 'payments' || tab === 'reminders')) {
+        main.innerHTML = clientProfile(state, client, tab || '', helpers);
+      } else main.innerHTML = `${back('clients', 'Clients')}${empty('Client not found', 'This client may have been removed. Check the client directory.', link('clients', 'View clients'))}`;
+    }
     else if (page === 'receipts') main.innerHTML = receipts();
     else if (page === 'settlement') main.innerHTML = settlement();
     else if (page === 'invoice' && bill) {
@@ -665,9 +660,9 @@ document.addEventListener('submit', event => {
       go('overview');
       toast('Business profile saved');
     } else if (action === 'client') {
-      await post('/clients' + (id ? '/' + id : ''), values);
+      const saved = await post('/clients' + (id ? '/' + id : ''), values);
       await reload();
-      go('clients');
+      go('client/' + saved.id);
       toast('Client saved');
     } else if (action === 'draft') {
       const items = fields.getAll('description').map((description, i) => ({
@@ -831,8 +826,14 @@ window.addEventListener('hashchange', () => {
     return;
   }
   if (!payment && route()[0] !== 'settlement') wallet.reset();
+  const [page, id] = route();
+  const switching = !payment && page === 'client' && $('.client-tabs') && main.dataset.route?.split('/')[1] === id;
   window.scrollTo(0, 0);
   if (!payment) render();
+  if (switching) {
+    $('.client-tabs [aria-current]')?.focus({ preventScroll: true });
+    if (matchMedia('(max-width: 950px)').matches) $('.client-tabs')?.scrollIntoView({ block: 'start' });
+  }
 });
 
 // Poll server state, not Stellar. Preserve drafts, filters and open disclosures.
@@ -853,6 +854,7 @@ async function tick() {
     }
     if ($('form:not(details form)') || $('details[open] form')) return;
     const changed = JSON.stringify(previous.invoices ?? previous.invoice) !== JSON.stringify(next.invoices ?? next.invoice);
+    const clientsChanged = !payment && ['clients','client'].includes(route()[0]) && JSON.stringify(previous.clients) !== JSON.stringify(next.clients);
     const payoutChanged = JSON.stringify(previous.payouts) !== JSON.stringify(next.payouts);
     const feeds = s => Object.values(s.receivers ?? [s.merchant]).map(m => [m.receiver, m.stale]);
     const activityChanged = JSON.stringify([previous.unmatched, previous.acknowledged, feeds(previous)]) !==
@@ -861,11 +863,11 @@ async function tick() {
     const staleChanged = [...document.querySelectorAll('.sync')].some(el =>
       el.classList.contains('delayed') !== Boolean(stale(receiver(el.dataset.asset))));
     const countChanged = !payment && $('.activity-button')?.getAttribute('aria-label') !== `Activity, ${unreadIds(next).length} unread`;
-    if (changed || payoutChanged || activityChanged || staleChanged || countChanged) {
+    if (changed || clientsChanged || payoutChanged || activityChanged || staleChanged || countChanged) {
       // Don't carry a reminder preview over to another invoice when the inbox reorders.
-      const open = [...main.querySelectorAll('details')].map(el => el.open && !el.closest('.activity-item'));
+      const open = [...main.querySelectorAll('details')].map(el => el.open && !el.closest('.activity-item, .client-history'));
       render();
-      main.querySelectorAll('details').forEach((el, i) => { if (open[i] && !el.closest('.activity-item')) el.open = true; });
+      main.querySelectorAll('details').forEach((el, i) => { if (open[i] && !el.closest('.activity-item, .client-history')) el.open = true; });
       if (payoutChanged) toast('Payout history updated');
       else if (changed) {
         const prior = new Map((previous.invoices ?? [previous.invoice]).map(b => [b.key, b]));

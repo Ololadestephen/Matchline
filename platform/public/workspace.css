@@ -388,3 +388,6 @@ button:focus-visible { outline-offset: 2px; }
 .saved-address { padding: 12px 16px; background: var(--mist); border-radius: 14px; font-size: 14px; gap: 8px 14px; }
 .saved-address p { margin: 0; }
 .saved-address .btn { flex: none; }
+
+.billto-link { color: inherit; text-decoration-color: #70a4bc66; text-underline-offset: 4px; }
+.billto-link:hover { color: var(--accent); }

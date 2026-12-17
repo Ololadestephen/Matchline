@@ -8,7 +8,7 @@ import { Problem, assetCode, lifetime, requireValue, type Input } from './store.
 
 const files = staticAssets();
 for (const file of ['app.js', 'wallet.js', 'stellar.js', 'assets.js', 'theme.js', 'workspace.css', 'design.css',
-  'overview.js', 'overview.css', 'activity.js', 'activity.css', 'branding.js', 'branding.css', 'pdf.js',
+  'overview.js', 'overview.css', 'activity.js', 'activity.css', 'branding.js', 'branding.css', 'clients.js', 'clients.css', 'pdf.js',
   'coast.svg', 'mark.svg', 'share.png']) {
   files.set(`/${file}`, new URL(`./public/${file}`, import.meta.url));
 }
