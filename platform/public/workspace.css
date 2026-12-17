@@ -24,7 +24,6 @@ body:not(.home) .sky::after { background: linear-gradient(transparent, var(--pag
 .asset-toggle [aria-current] { color: var(--on-primary); background: var(--primary); }
 .asset-warning { margin-bottom: 20px; }
 #invoice-asset { background: var(--paper); width: auto; border-radius: 30px; font-size: 15px; }
-.setup p a { font-weight: 600; color: var(--accent); }
 .entry main { padding-top: 24px; }
 .entry .sky { height: max(100%, 860px); }
 .entry .sky::after { background: linear-gradient(transparent 80%, var(--page)); }
@@ -79,16 +78,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .overview span { display: flex; gap: 8px; align-items: center; }
 .overview .icon { height: 17px; width: 17px; }
 .overview strong { display: block; font: 600 clamp(26px, 3.5vw, 42px)/1.1 var(--display); letter-spacing: -.035em; margin: 6px 0; }
-.setup, .sync { font-size: 14px; color: var(--slate); padding: 14px 0; }
-.setup { background: var(--paper); border: 1px solid var(--line); border-radius: 20px; padding: 26px 28px; margin: 20px 0 28px; box-shadow: var(--shadow); }
-.setup h2 { color: var(--ink); }
-.setup ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 0; margin: 20px 0; list-style: none; }
-.setup li a { display: flex; align-items: center; height: 100%; gap: 12px; border-radius: 14px; padding: 18px; background: var(--page); border: 1px solid var(--line); font-weight: 600; color: var(--ink); text-decoration: none; }
-.setup a[href]:hover { border-color: var(--accent); }
-.setup [aria-disabled] { color: var(--muted); }
-.setup a > .icon { margin-left: auto; width: 16px; }
-.setup a span:first-child { display: grid; place-items: center; width: 29px; height: 29px; flex: none; background: var(--mist); color: var(--accent); border-radius: 50%; }
-.setup a.done span:first-child { color: #116243; background: #dcf6e9; }
+.sync { font-size: 14px; color: var(--slate); padding: 14px 0; }
 .sync.delayed, .late { color: var(--amber); }
 .delayed { background: var(--warning); padding: 12px 14px; border-radius: 12px; margin: 12px 0; }
 .sheet .sync { margin: 0; }
@@ -226,7 +216,6 @@ button:focus-visible { outline-offset: 2px; }
   .merchant .bar { width: calc(100% - 36px); flex-wrap: wrap; gap: 9px; height: auto; padding: 12px 0; }
   .merchant nav { order: 4; width: 100%; justify-content: center; }
   .merchant nav a { padding: 9px 12px; }
-  .setup li a { padding: 14px 12px; gap: 8px; }
   .entry .coast { top: 180px; }
 }
 @media (max-width: 760px) {
@@ -239,9 +228,6 @@ button:focus-visible { outline-offset: 2px; }
   .overview button:nth-child(2) { border: none; }
   .overview button:first-child strong { font-size: 38px; }
   .overview strong { margin-top: 3px; }
-  .setup { padding: 20px 16px; }
-  .setup .spread { gap: 6px; }
-  .setup ol { grid-template-columns: 1fr; gap: 8px; margin: 14px 0; }
   .filters { flex-wrap: wrap; gap: 8px; }
   .search { flex-basis: 100%; }
   .filters select { flex: 1; max-width: none; padding-inline: 8px; font-size: 14px; }

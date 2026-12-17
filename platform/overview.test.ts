@@ -16,7 +16,7 @@ const helpers = {
   icon: () => '', avatar: () => '', number: () => 'INV-0001',
   overdue: (b: { dueDate: string }) => b.dueDate < today,
   heading: (title: string, action: string) => title + action,
-  link: (path: string) => `<a href="#${path}"></a>`, onboarding: () => 'Set up workspace',
+  link: (path: string) => `<a href="#${path}"></a>`, onboarding: (first: boolean) => first ? 'Set up workspace' : 'Asset setup',
   syncLine: (m: typeof merchant) => `${m.receiver} ${m.stale ? 'delayed' : 'checked'}`,
 };
 
@@ -84,17 +84,64 @@ test('aging includes due today as current and groups balances by client ID, not 
   assert.match(html, /Due next.*?Due today.*?Due Feb 1/s);
 });
 
-test('empty states distinguish an unissued workspace from a quiet asset', () => {
-  const draft = { ...invoice(2n), issued: null };
-  const html = overview({ ...workspace, invoices: [draft] }, helpers);
-  assert.match(html, /class="overview"/);
-  assert.equal(html.match(/href="#new"/g)?.length, 1);
+test('empty states distinguish an unissued workspace from a quiet asset', t => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const draft = { ...invoice(2n), issued: null, key: 'draft-one', customer: 'Draft client' };
+  const state = { ...workspace, invoices: [draft] };
+  const html = overview(state, helpers);
   assert.match(html, /Set up workspace/);
-  assert.match(html, /No payments recorded/);
-  assert.doesNotMatch(html, /0%<\/strong>/);
+  assert.match(html, /Recent drafts/);
+  assert.match(html, /Draft client/);
+  assert.match(html, /href="#invoice\/draft-one"/);
+  assert.match(html, /href="#invoices\/Draft"/);
+  assert.doesNotMatch(html, /ov-volume|data-action="export"|Collection rate|No payments recorded/);
+  assert.equal(html.match(/href="#new"/g)?.length, 1);
   const quiet = overview({ ...workspace, invoices: [invoice(2n)] }, helpers, 'USDC');
-  assert.match(quiet, /No issued USDC invoices/);
-  assert.doesNotMatch(quiet, /Set up workspace/);
+  assert.match(quiet, /Asset setup/);
+  assert.doesNotMatch(quiet, /Set up workspace|Original name|Recent drafts/);
+});
+
+test('follow up leads with the oldest overdue and never leaks drafts or other assets', t => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const part = invoice(100n, '2026-01-20', [{ time: '2026-01-21', amount: '40' }]);
+  const invoices = [
+    { ...part, key: 'late-a', status: 'Partial' },
+    { ...invoice(50n, '2026-01-22'), key: 'late-b' },
+    { ...invoice(50n, '2026-01-24'), key: 'late-c' },
+    { ...invoice(50n, '2026-01-26'), key: 'late-d' },
+    { ...invoice(50n, '2026-02-05'), key: 'upcoming' },
+    { ...invoice(2n), issued: null, key: 'draft-one', customer: 'Draft client' },
+    { ...invoice(22n, '2026-01-10'), asset: 'USDC', key: 'other', customer: 'Other asset' },
+  ];
+  const html = overview({ ...workspace, invoices }, helpers);
+  assert.ok(html.indexOf('Oldest overdue') < html.indexOf('Payment activity'));
+  assert.match(html, /href="#invoices\/Overdue"/);
+  for (const key of ['late-a', 'late-b', 'late-c']) assert.match(html, new RegExp(`href="#invoice/${key}"`));
+  assert.doesNotMatch(html, /#invoice\/late-d/);
+  assert.match(html, /Due next.*?#invoice\/upcoming/s);
+  const partialRow = html.match(/href="#invoice\/late-a"[^>]*>(.*?)<\/a>/s)?.[1] ?? '';
+  assert.match(partialRow, /60 XLM/);
+  assert.doesNotMatch(partialRow, /100 XLM/);
+  assert.doesNotMatch(html, /Draft client|Other asset|#invoice\/draft-one|#invoice\/other/);
+});
+
+test('a fully paid workspace shows receipts without reports, reminders or open balances', t => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const paid = invoice(100n, '2026-01-10', [{ time: '2026-01-15', amount: '100' }]);
+  const html = overview({ ...workspace, invoices: [{ ...paid, status: 'Paid' }] }, helpers);
+  assert.match(html, /Recent receipts/);
+  assert.match(html, /100 XLM/);
+  assert.match(html, /No outstanding XLM invoices/);
+  assert.doesNotMatch(html, /ov-reports|Balance aging|Client balances|activity\/reminders|Oldest overdue|Due next/);
+});
+
+test('excess payments surface a review link even with zero outstanding', t => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const over = invoice(100n, '2026-01-10', [{ time: '2026-01-15', amount: '150' }]);
+  const html = overview({ ...workspace, invoices: [{ ...over, status: 'Overpaid' }] }, helpers);
+  assert.match(html, /class="late ov-excess" href="#invoices\/Overpaid"/);
+  assert.match(html, /Review 50 XLM in excess payments/);
+  assert.doesNotMatch(html, /ov-settled/);
 });
 
 test('CSV exports only issued rows in one asset, with exact decimals and no executable cells or checkout tokens', async t => {

@@ -204,7 +204,7 @@ function invoiceRow(b) {
     <span class="money"><strong>${money(b.dueStroops, b.asset)}</strong>${balance ? `<span>${balance}</span>` : ''}</span>
     ${badge(b)}<span class="chevron">${icon('next')}</span></a>`;
 }
-function onboarding() {
+function onboarding(first = true) {
   const asset = selectedAsset;
   const draft = state.invoices.find(b => !b.issued && assetOf(b) === asset);
   const linked = Boolean(receiver(asset).receiver);
@@ -213,15 +213,16 @@ function onboarding() {
     [linked ? 'Payments enabled' : `Enable ${asset} payments`, `settlement/${asset}`, linked],
     ['Issue & share', draft && linked ? `invoice/${draft.key}` : '', false],
   ];
-  return `<section class="setup">
-    <div class="spread"><h2>Set up your workspace</h2><span>${steps.filter(step => step[2]).length} of 3 complete</span></div>
-    <ol>${steps.map(([title, path, done], i) => `<li>
-      <a class="${done ? 'done' : ''}" ${path ? `href="#${path}"` : 'aria-disabled="true"'}>
-        <span aria-hidden="true">${done ? icon('check') : i + 1}</span><span>${title}</span>${path ? icon('next') : icon('lock')}
-      </a></li>`).join('')}</ol>
-    <p>${!draft ? 'Drafts are private. No wallet needed to get started.' :
-      !linked ? 'Choose a testnet wallet for payouts before issuing your draft.' : 'Review your draft and issue it to get a private link.'}
-      <a href="#profile">Add your logo and billing details</a></p>
+  const next = !draft ? 0 : !linked ? 1 : 2;
+  return `<section class="ov-setup">
+    <div class="ov-welcome"><div class="ov-art" aria-hidden="true"></div>
+      <p class="ov-kicker">${icon('stellar')} ${esc(asset)} · Stellar testnet</p>
+      <h2>${!first ? `No issued ${esc(asset)} invoices` : !draft ? 'Send your first invoice' : !linked ? 'Your draft is saved' : 'Ready to share?'}</h2>
+      <p>${!draft ? 'Start with a private draft. No wallet needed.' : !linked ? `Enable ${esc(asset)} payments to issue your invoice.` : 'Review your draft before creating a private checkout link.'}</p></div>
+    <div class="ov-checklist"><div class="spread"><h3>${first ? 'Workspace setup' : `${esc(asset)} setup`}</h3><span>${steps.filter(step => step[2]).length} of 3 complete</span></div>
+      <ol>${steps.map(([title, path, done], i) => `<li><a ${path ? `href="#${path}"` : 'aria-disabled="true"'} ${i === next ? 'aria-current="step"' : ''} class="${done ? 'done' : ''}">
+        <span aria-hidden="true">${done ? icon('check') : i + 1}</span>${title}${icon(path ? 'next' : 'lock')}</a></li>`).join('')}</ol>
+      <a class="ov-more" href="#profile">${icon('profile')}Add your logo and billing details</a></div>
   </section>`;
 }
 function searchBox(label) {
