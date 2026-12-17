@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { parseAmount } from '../reconciliation/amount.ts';
 import { totals } from '../reconciliation/domain.ts';
 import { assets } from './public/assets.js';
-import { validateExtras, validateProfile } from './branding.ts';
+import { billingAddress, validateExtras, validateProfile } from './branding.ts';
 
 export class Problem extends Error {
   status: number;
@@ -28,7 +28,7 @@ export type Merchant = {
   id: string; name: string; login: string; receiver: string | null; owner: string | null;
   ledger: number | null; hash: string | null; checked: string | null; stale: number; revision: number;
 };
-export type Client = { id: string; name: string; email: string };
+export type Client = { id: string; name: string; email: string; billingAddress: string };
 export type Bill = {
   asset: AssetCode;
   profile: string; extras: string;
@@ -115,6 +115,9 @@ export class Platform {
       ) STRICT;
       CREATE INDEX IF NOT EXISTS allocations ON transfers(merchant,bill,ledger);`);
     this.atomic(() => {
+      if (!this.db.prepare('PRAGMA table_info(clients)').all().some(c => c.name === 'billingAddress')) {
+        this.db.exec("ALTER TABLE clients ADD COLUMN billingAddress TEXT NOT NULL DEFAULT ''");
+      }
       // Keep legacy XLM checkpoint rows and invoice references intact.
       for (const table of ['bills', 'transfers']) {
         if (!this.db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === 'asset')) {
@@ -235,14 +238,17 @@ export class Platform {
     const name = field(input.name, 'client name', 80);
     const email = field(input.email ?? '', 'client email', 160, true);
     requireValue(!email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'Invalid email address.');
+    const address = input.billingAddress === undefined ? null : billingAddress(input.billingAddress);
     if (id) {
-      const result = this.db.prepare('UPDATE clients SET name=?, email=? WHERE merchant=? AND id=?').run(name, email, merchant, id);
-      requireValue(result.changes, 'Client not found.', 404);
-    } else {
-      id = token(16);
-      this.db.prepare('INSERT INTO clients VALUES(?,?,?,?)').run(merchant, id, name, email);
+      const client = this.db.prepare(`UPDATE clients SET name=?,email=?,billingAddress=COALESCE(?,billingAddress)
+        WHERE merchant=? AND id=? RETURNING id,name,email,billingAddress`).get(name, email, address, merchant, id) as Client | undefined;
+      requireValue(client, 'Client not found.', 404);
+      return client;
     }
-    return { id, name, email };
+    id = token(16);
+    this.db.prepare('INSERT INTO clients(merchant,id,name,email,billingAddress) VALUES(?,?,?,?,?)')
+      .run(merchant, id, name, email, address ?? '');
+    return { id, name, email, billingAddress: address ?? '' };
   }
 
   saveDraft(merchant: string, input: Input, key?: string) {
@@ -290,7 +296,7 @@ export class Platform {
       return fields;
     };
     const receivers = { XLM: receiver('XLM'), USDC: receiver('USDC') };
-    const clients = this.db.prepare('SELECT id,name,email FROM clients WHERE merchant=? ORDER BY name COLLATE NOCASE').all(id) as Client[];
+    const clients = this.db.prepare('SELECT id,name,email,billingAddress FROM clients WHERE merchant=? ORDER BY name COLLATE NOCASE').all(id) as Client[];
     const unmatched = this.db.prepare(`SELECT eventId,asset,ledger,txHash,reason,time,payer,amount,
       CASE json_extract(raw,'$.contractId') WHEN ? THEN 'USDC' WHEN ? THEN 'XLM' END AS sentAsset
       FROM transfers WHERE merchant=? AND reason IS NOT NULL ORDER BY ledger DESC`)

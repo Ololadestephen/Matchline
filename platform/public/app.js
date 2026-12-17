@@ -283,13 +283,14 @@ function clients() {
   return `${heading('Clients', link('client', `${icon('plus')}Add client`))}
     ${state.clients.length ? `<div class="filters">${searchBox('Search by name or email')}</div>
       <div class="stack list" id="results">${state.clients.map(clientRow).join('')}</div>` :
-      empty('Keep your clients together', 'Save contact details here. Only the client name appears on invoices.', link('client', 'Add your first client'))}`;
+      empty('Keep your clients together', 'Save contact details here to reuse them on new invoices. Email and addresses stay private.', link('client', 'Add your first client'))}`;
 }
 function clientForm(client) {
   return `${back('clients', 'Clients')}<form class="sheet" method="post" data-form="client">
     <h1>${client ? 'Edit client' : 'New client'}</h1>
     ${clientFields(client)}
-    <p class="subtle">${icon('lock')} Email stays in your workspace. Name changes won’t rewrite existing invoices.</p>
+    <label>Saved billing address (optional)<textarea class="invoice-text" name="billingAddress" rows="3" maxlength="300">${esc(client?.billingAddress ?? '')}</textarea></label>
+    <p class="subtle">${icon('lock')} Email stays private. The saved address appears on checkout only if you copy it onto an invoice. Existing invoices won’t change.</p>
     <div class="actions"><button class="btn primary">Save client</button>${client ? `<a class="btn secondary" href="#new/${client.id}">${icon('plus')}New invoice</a>` : ''}</div>
   </form>${client ? `<h2 class="section">Invoice history</h2><div class="stack list">${state.invoices.filter(b => b.client === client.id).map(invoiceRow).join('') ||
     empty('No invoices yet', 'Create a draft to get started.')}</div>` : ''}`;
@@ -327,6 +328,7 @@ function editor(bill, client, duplicate = false) {
         </div>
         <p class="subtle asset-hint">Prices use one testnet asset. Changing the asset doesn\u2019t convert prices.</p>
         <fieldset id="inline-client">${clientFields()}</fieldset>
+        <div class="saved-address spread" hidden><p class="subtle">Include this client’s address on the invoice and checkout?</p><button type="button" class="btn small secondary" data-action="use-address">Use saved address</button></div>
         <h2 class="rule">Line items</h2>
         <div id="items">${bill ? bill.items.map(itemRow).join('') : itemRow()}</div>
         <div><button type="button" class="btn small secondary" data-action="add">${icon('plus')}Add item</button></div>
@@ -372,6 +374,11 @@ function updateEditor() {
   const form = inline.form;
   const asset = form.elements.asset.value;
   const select = $('#client');
+  const billing = form.elements.extraBilling;
+  if (select.dataset.previous !== undefined && select.dataset.previous !== select.value) billing.value = '';
+  select.dataset.previous = select.value;
+  const address = state.clients.find(c => c.id === select.value)?.billingAddress;
+  $('.saved-address').hidden = !address || billing.value === address;
   const clientName = select.value === 'new'
     ? inline.querySelector('[name=name]').value.trim() || 'New client'
     : select.value ? select.selectedOptions[0]?.textContent : '';
@@ -706,6 +713,16 @@ document.addEventListener('click', event => {
   if (!button || button.id === 'theme' || (button.form && button.type === 'submit')) return;
   if (button.dataset.wallet) return void run(button, () => wallet.act(button.dataset.wallet));
   const action = button.dataset.action;
+  if (action === 'use-address') {
+    const address = state.clients.find(c => c.id === $('#client').value)?.billingAddress;
+    const field = button.form.elements.extraBilling;
+    if (!address || (field.value.trim() && !window.confirm('Replace the billing address on this draft?'))) return;
+    field.value = address;
+    field.closest('details').open = true;
+    updateEditor();
+    field.focus();
+    return;
+  }
   if (action === 'export') return downloadCSV(state, selectedAsset);
   if (action === 'reveal') {
     const field = $('input[name=password]');

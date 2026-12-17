@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { Platform } from './store.ts';
 import { assets } from './public/assets.js';
@@ -94,4 +95,84 @@ test('accounts start empty, isolate clients and drafts, and persist revocable se
   assert.equal(store.identify(next), alice);
   store.db.prepare('UPDATE sessions SET expires=0 WHERE merchant=?').run(alice);
   assert.throws(() => store.identify(next), /Sign in/);
+});
+
+test('client billing addresses migrate safely and never leak into checkouts without opt-in', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'matchline-clients-'));
+  const file = join(dir, 'legacy.sqlite');
+  t.after(() => rmSync(dir, { recursive: true }));
+
+  // Seed a pre-migration workspace with offline dummy values.
+  const legacy = new DatabaseSync(file);
+  legacy.exec(`CREATE TABLE merchants(
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, verifier TEXT NOT NULL,
+      receiver TEXT UNIQUE, owner TEXT, ledger INTEGER, hash TEXT, checked TEXT,
+      stale INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0
+    ) STRICT;
+    CREATE TABLE clients(merchant TEXT NOT NULL REFERENCES merchants(id), id TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL,
+      PRIMARY KEY(merchant,id)) STRICT;`);
+  legacy.prepare('INSERT INTO merchants(id,name,login,salt,verifier) VALUES(?,?,?,?,?)')
+    .run('m-legacy', 'Legacy Studio', 'legacy', 'salt', 'verifier');
+  legacy.prepare('INSERT INTO clients(merchant,id,name,email) VALUES(?,?,?,?)')
+    .run('m-legacy', 'c-legacy', 'Heritage Client', 'heritage@example.test');
+  legacy.close();
+
+  let store = new Platform(file);
+  t.after(() => store.db.close());
+  let client = store.workspace('m-legacy').clients[0];
+  assert.equal(client.name, 'Heritage Client');
+  assert.equal(client.email, 'heritage@example.test');
+  assert.equal(client.billingAddress, '', 'legacy clients gain an empty address');
+  store.db.close();
+
+  // Migration is idempotent and values survive reopening.
+  store = new Platform(file);
+  store.saveClient('m-legacy', { name: 'Heritage Client', email: 'heritage@example.test', billingAddress: '1 Coast\r\nSuite 2' }, 'c-legacy');
+  store.db.close();
+  store = new Platform(file);
+  client = store.workspace('m-legacy').clients[0];
+  assert.equal(client.billingAddress, '1 Coast\nSuite 2', 'line endings normalized');
+
+  // Validation: overlong, control characters, non-strings and null rejected.
+  assert.throws(() => store.saveClient('m-legacy', { name: 'X', billingAddress: 'x'.repeat(301) }), /billing address/);
+  assert.throws(() => store.saveClient('m-legacy', { name: 'X', billingAddress: 'a\u0001b' }), /billing address/);
+  assert.throws(() => store.saveClient('m-legacy', { name: 'X', billingAddress: 42 }), /billing address/);
+  assert.throws(() => store.saveClient('m-legacy', { name: 'X', billingAddress: null }), /billing address/);
+
+  // Omitted field preserves, explicit empty string clears.
+  const preserved = store.saveClient('m-legacy', { name: 'Heritage Renamed' }, 'c-legacy');
+  assert.equal(preserved.billingAddress, '1 Coast\nSuite 2');
+  const cleared = store.saveClient('m-legacy', { name: 'Heritage Renamed', billingAddress: '' }, 'c-legacy');
+  assert.equal(cleared.billingAddress, '');
+  assert.equal(store.workspace('m-legacy').clients[0].billingAddress, '');
+
+  // New clients accept an address; cross-workspace edits rejected.
+  const account = { name: 'Other', login: 'other', password: randomUUID() };
+  const other = store.identify(await store.authenticate(account, true));
+  assert.throws(() => store.saveClient(other, { name: 'X', billingAddress: '9 Lane' }, 'c-legacy'), /Client not found/);
+  assert.equal(store.workspace('m-legacy').clients[0].billingAddress, '');
+  const own = store.saveClient(other, { name: 'Own', billingAddress: '9 Lane' });
+  assert.equal(own.billingAddress, '9 Lane');
+
+  // A draft linked to a client with a saved address exposes nothing publicly without explicit extras.
+  store.saveClient(other, { name: 'Own', billingAddress: '9 Lane\nFloor 2' }, own.id);
+  const plain = store.saveDraft(other, {
+    client: own.id, dueDate: '2028-04-01', items: [{ description: 'Work', quantity: 1, price: '10' }],
+  });
+  store.db.prepare("UPDATE bills SET token='plain-view',issued='2027-01-01' WHERE key=?").run(plain.key);
+  const publicPlain = JSON.stringify(store.checkout('plain-view'));
+  assert.doesNotMatch(publicPlain, /9 Lane/);
+  assert.match(publicPlain, /"billingAddress":""/);
+
+  // An explicitly copied address is an independent snapshot: client edits never rewrite it.
+  const snapshotted = store.saveDraft(other, {
+    client: own.id, dueDate: '2028-04-01', items: [{ description: 'Work', quantity: 1, price: '10' }],
+    extras: { billingAddress: '9 Lane\nFloor 2' },
+  });
+  store.db.prepare("UPDATE bills SET token='snap-view',issued='2027-01-01' WHERE key=?").run(snapshotted.key);
+  store.saveClient(other, { name: 'Own', email: 'newer@example.test', billingAddress: '88 Moved Avenue' }, own.id);
+  const publicSnap = JSON.stringify(store.checkout('snap-view'));
+  assert.match(publicSnap, /9 Lane\\nFloor 2/);
+  assert.doesNotMatch(publicSnap, /88 Moved|newer@example\.test/);
+  assert.doesNotMatch(JSON.stringify(store.checkout('plain-view')), /88 Moved|newer@example\.test/);
 });

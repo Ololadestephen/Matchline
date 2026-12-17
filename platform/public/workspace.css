@@ -382,3 +382,9 @@ button:focus-visible { outline-offset: 2px; }
 .document .lines .linehead span:last-child { text-align: right; }
 .document .lines > div:not(.linehead) { padding-inline: 14px; }
 .billto { align-items: start; }
+
+/* Saved client billing address opt-in */
+.saved-address[hidden] { display: none; }
+.saved-address { padding: 12px 16px; background: var(--mist); border-radius: 14px; font-size: 14px; gap: 8px 14px; }
+.saved-address p { margin: 0; }
+.saved-address .btn { flex: none; }

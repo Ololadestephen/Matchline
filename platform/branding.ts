@@ -2,6 +2,8 @@ import { maxStroops } from '../reconciliation/amount.ts';
 import { calculateAdjustments, intervals, logoEdge, logoLimit } from './public/branding.js';
 import { Problem, requireValue } from './store.ts';
 
+export const billingAddress = (value: unknown) => text(value, 'billing address', 300, true);
+
 function text(value: unknown, label: string, limit: number, multiline = false) {
   if (value === undefined) return '';
   const controls = multiline ? /[\u0000-\u0009\u000b-\u001f\u007f]/ : /[\u0000-\u001f\u007f]/;
@@ -80,7 +82,7 @@ export function validateExtras(input: unknown, subtotal: bigint) {
   const { total, amounts } = result;
   requireValue(total > 0n && total <= maxStroops, 'Invoice total must be positive and within the supported range.');
   const extras = {
-    billingAddress: text(fields.billingAddress, 'billing address', 300, true),
+    billingAddress: billingAddress(fields.billingAddress),
     terms: text(fields.terms, 'payment terms', 300, true), interval, ...amounts,
   };
   return { extras, total };
