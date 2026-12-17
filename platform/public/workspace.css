@@ -19,9 +19,6 @@ body:not(.home) .sky::after { background: linear-gradient(transparent, var(--pag
   position: absolute; top: 0; right: -1px; color: white; background: #a14128;
   padding: 3px 5px; font-size: 11px; line-height: 1; border-radius: 20px; min-width: 17px;
 }
-.asset-toggle { display: flex; padding: 4px; background: var(--glass); border: 1px solid var(--line); border-radius: 40px; }
-.asset-toggle a { display: flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 30px; font-weight: 600; text-decoration: none; font-size: 14px; }
-.asset-toggle [aria-current] { color: var(--on-primary); background: var(--primary); }
 .asset-warning { margin-bottom: 20px; }
 #invoice-asset { background: var(--paper); width: auto; border-radius: 30px; font-size: 15px; }
 .entry main { padding-top: 24px; }
@@ -185,10 +182,6 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .transfer dl { margin-top: 16px; }
 dt { font-size: 13px; font-weight: 600; color: var(--slate); }
 dd { margin: 3px 0 12px; overflow-wrap: anywhere; font-size: 14px; }
-.steps { display: grid; gap: 24px; list-style: none; margin: 8px 0; padding: 0; }
-.steps li { display: flex; gap: 16px; }
-.steps .icon { padding: 12px; width: 44px; height: 44px; border-radius: 14px; color: var(--accent); background: var(--mist); }
-.steps p { margin-top: 4px; color: var(--slate); font-size: 15px; }
 .payouts { margin-top: 22px; }
 .wallet {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px;

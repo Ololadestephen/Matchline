@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import * as sdk from '@stellar/stellar-sdk';
 import proof from '../evidence/settlement.json' with { type: 'json' };
 import { assets } from './public/assets.js';
@@ -237,42 +237,63 @@ test('USDC preflight checks authorized trustlines, spendable balance, payout cap
   await assert.rejects(prepare(sdk, offline(collect, [full]), collect), /limit/);
   await assert.rejects(prepare(sdk, { getNetwork: async () => ({ passphrase: 'other', protocolVersion: 30 }) }, pay), /testnet/);
 });
+// Shared offline browser harness: wallet.js caches loaded scripts in a module-level
+// map, so every panel test must share one mock driven by these mutable fixtures.
+let intent = collect;
+let balanceEntry: { amount: string; authorized: boolean } | undefined;
+let onLookup = () => {};
+let walletCalls = 0;
+let walletAddress = first.owner;
+const balanceCalls: unknown[] = [];
+const storage = new Map<string, string>();
+const originals = new Map(['localStorage', 'document', 'window'].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+after(() => {
+  for (const [name, original] of originals) {
+    if (original) Object.defineProperty(globalThis, name, original);
+    else Reflect.deleteProperty(globalThis, name);
+  }
+});
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+  getItem: (key: string) => storage.get(key) ?? null,
+  setItem: (key: string, value: unknown) => storage.set(key, String(value)),
+  removeItem: (key: string) => storage.delete(key),
+} });
+Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+  querySelector: () => null, createElement: () => ({}), head: { append: (script: { onload(): void }) => script.onload() },
+} });
+Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+  StellarSdk: { ...sdk, rpc: { ...sdk.rpc, Server: class {
+    constructor() {
+      Object.assign(this, offline(intent), {
+        getAssetBalance: async (contract: string, token: { contractId(p: string): string }, passphrase: string) => {
+          balanceCalls.push([contract, token.contractId(sdk.Networks.TESTNET), passphrase]);
+          return { latestLedger: 6260444, balanceEntry };
+        },
+      });
+    }
+    async getTransaction(txHash: string) {
+      onLookup();
+      return { status: 'FAILED', txHash };
+    }
+  } } },
+  freighterApi: {
+    ...wallet,
+    isConnected: async () => { walletCalls++; return { isConnected: true }; },
+    requestAccess: async () => { walletCalls++; return { address: walletAddress }; },
+    getAddress: async () => { walletCalls++; return { address: walletAddress }; },
+    getNetwork: async () => { walletCalls++; return { network: 'TESTNET', networkPassphrase: sdk.Networks.TESTNET }; },
+  },
+} });
 
-test('offline wallet keeps reviews, pending records and session refreshes scoped to the selected asset', async t => {
-  const globals = (name: string, value: unknown) => {
-    const original = Object.getOwnPropertyDescriptor(globalThis, name);
-    Object.defineProperty(globalThis, name, { configurable: true, value });
-    t.after(() => {
-      if (original) Object.defineProperty(globalThis, name, original);
-      else Reflect.deleteProperty(globalThis, name);
-    });
-  };
+test('offline wallet keeps reviews, pending records and session refreshes scoped to the selected asset', async () => {
   const nativeKey = `matchline:testnet:${merchant.id}`;
   const creditKey = `matchline:testnet:USDC:${merchant.id}`;
-  const storage = new Map([[nativeKey, JSON.stringify({ kind: 'settle', hash: first.payout.txHash })]]);
-  globals('localStorage', { getItem: (key: string) => storage.get(key) ?? null, removeItem: (key: string) => storage.delete(key) });
-  globals('document', {
-    querySelector: () => null, createElement: () => ({}), head: { append: (script: { onload(): void }) => script.onload() },
-  });
-  let intent = collect;
-  let onLookup = () => {};
-  const rpc = {
-    ...sdk.rpc,
-    Server: class {
-      constructor() { Object.assign(this, offline(intent)); }
-      async getTransaction(txHash: string) {
-        onLookup();
-        return { status: 'FAILED', txHash };
-      }
-    },
-  };
-  globals('window', {
-    StellarSdk: { ...sdk, rpc },
-    freighterApi: {
-      ...wallet, isConnected: async () => ({ isConnected: true }),
-      requestAccess: async () => ({ address: intent.source }), getAddress: async () => ({ address: intent.source }),
-    },
-  });
+  storage.clear();
+  storage.set(nativeKey, JSON.stringify({ kind: 'settle', hash: first.payout.txHash }));
+  intent = collect;
+  walletAddress = first.owner;
+  balanceEntry = undefined;
+  onLookup = () => {};
   const session = { merchant, sac: checkout.sac, receivers: { XLM: merchant, USDC: credit.merchant } };
   const scoped = { ...credit, invoice: null };
   let view: object = scoped;
@@ -309,6 +330,7 @@ test('offline wallet keeps reviews, pending records and session refreshes scoped
   assert.ok(storage.has(nativeKey) && !storage.has(creditKey));
 
   intent = pay;
+  walletAddress = first.payer;
   view = credit;
   const payer = createWallet({ ...options, checkout: '/pay/offline' });
   await payer.act('connect');
@@ -316,4 +338,107 @@ test('offline wallet keeps reviews, pending records and session refreshes scoped
   assert.match(payer.panel(), /Payment.*50000000 USDC/);
   assert.match(payer.panel(), /Maximum network fee.*2445 XLM/);
   assert.ok(payer.panel().includes(credit.invoice.destination));
+});
+
+test('merchant balance checks stay read-only and asset switches drop reviews and snapshots', async () => {
+  storage.clear();
+  intent = collect;
+  walletAddress = first.owner;
+  walletCalls = 0;
+  balanceCalls.length = 0;
+  balanceEntry = { amount: '42000000', authorized: true };
+  onLookup = () => {};
+  const healthy = { ...credit.merchant, ledger: 1, checked: new Date().toISOString() };
+  const scoped = { merchant: healthy, sac: credit.sac, asset: 'USDC', invoice: null, invoices: [], payouts: [], unmatched: [] };
+  let view: object = scoped;
+  const requests: unknown[] = [];
+  const panel = createWallet({
+    state: () => view, visible: () => true, checkout: null, esc: String, reload() {}, render() {}, toast() {},
+    xlm: (units: string, asset = 'XLM') => `${units} ${asset}`,
+    api: async (path: string, data: unknown) => { requests.push([path, data]); return view; },
+  });
+
+  // The read-only balance check works before connecting, with no wallet or session access.
+  await panel.act('balance');
+  assert.equal(walletCalls, 0, 'balance never touches the wallet extension');
+  assert.deepEqual(requests, [], 'balance never hits the session api');
+  assert.deepEqual(balanceCalls[0], [first.receiver, credit.sac, sdk.Networks.TESTNET]);
+  assert.match(panel.panel(), /42000000 USDC/);
+  assert.match(panel.panel(), /Check again/);
+  view = { ...scoped, unmatched: [{ asset: 'USDC', ledger: 6260445 }] };
+  assert.doesNotMatch(panel.panel(), /42000000 USDC/, 'a newer unmatched deposit invalidates the snapshot');
+  view = scoped;
+  balanceEntry = undefined;
+  await panel.act('balance');
+  assert.match(panel.panel(), /No balance entry found/);
+  assert.doesNotMatch(panel.panel(), />0 USDC</, 'a missing entry is not rendered as zero');
+
+  // Connect, prepare a collection review, then switch assets and back.
+  balanceEntry = { amount: '42000000', authorized: true };
+  await panel.act('balance');
+  assert.match(panel.panel(), /42000000 USDC/);
+  await panel.act('connect');
+  assert.ok(walletCalls > 0, 'connect does use the extension');
+  await panel.act('prepare');
+  assert.match(panel.panel(), /Review in Varial/);
+  assert.match(panel.panel(), /Estimated payout/);
+  assert.match(panel.panel(), /Maximum network fee/);
+  const nativeView = { merchant: { ...merchant, ledger: 1 }, sac: checkout.sac, asset: 'XLM', invoice: null, invoices: [], payouts: [], unmatched: [] };
+  view = nativeView;
+  assert.doesNotMatch(panel.panel(), /data-wallet="sign"/, 'switching away drops the review');
+  view = scoped;
+  const back = panel.panel();
+  assert.doesNotMatch(back, /data-wallet="sign"/, 'the review does not return when switching back');
+  assert.doesNotMatch(back, /42000000 USDC/, 'the balance snapshot does not carry across assets');
+  assert.match(back, /Connected account|Review collection/, 'the connected account is retained on an idle switch');
+
+  assert.equal(panel.unresolved(), false);
+});
+
+test('stale receivers block preparation and balance checks until an explicit refresh', async () => {
+  storage.clear();
+  intent = collect;
+  walletAddress = first.owner;
+  balanceEntry = { amount: '42000000', authorized: true };
+  onLookup = () => {};
+  const delayed = { ...credit.merchant, ledger: 1, checked: new Date(Date.now() - 120000).toISOString() };
+  const healthy = { ...credit.merchant, ledger: 1, checked: new Date().toISOString() };
+  let merchantState = delayed;
+  const scoped = () => ({ merchant: merchantState, sac: credit.sac, asset: 'USDC', invoice: null, invoices: [], payouts: [], unmatched: [] });
+  let view: object = scoped();
+  const panel = createWallet({
+    state: () => view, visible: () => true, checkout: null, esc: String, reload() {
+      merchantState = healthy;
+      view = scoped();
+    }, render() {}, toast() {},
+    xlm: (units: string, asset = 'XLM') => `${units} ${asset}`,
+    api: async () => view,
+  });
+  assert.match(panel.panel(), /Refresh payment tracking/);
+  assert.doesNotMatch(panel.panel(), /data-wallet="balance"|data-wallet="prepare"/);
+  await panel.act('connect');
+  await panel.act('prepare');
+  assert.match(panel.panel(), /Payment tracking is delayed/, 'prepare is rejected while stale');
+  await panel.act('balance');
+  assert.match(panel.panel(), /Payment tracking is delayed/, 'balance is rejected while stale');
+  assert.doesNotMatch(panel.panel(), /Review in Varial/);
+  // After an explicit refresh, preparation rechecks live state and offers the review.
+  merchantState = healthy;
+  view = scoped();
+  await panel.act('prepare');
+  assert.match(panel.panel(), /Review in Varial/);
+  assert.match(panel.panel(), /Maximum network fee/);
+  // Collection stays owner-only: connecting a different account cannot prepare.
+  walletAddress = second.owner;
+  const wrong = createWallet({
+    state: () => view, visible: () => true, checkout: null, esc: String, reload() {}, render() {}, toast() {},
+    xlm: (units: string, asset = 'XLM') => `${units} ${asset}`,
+    api: async () => view,
+  });
+  await wrong.act('connect');
+  assert.match(wrong.panel(), /does not match/);
+  await wrong.act('prepare');
+  assert.doesNotMatch(wrong.panel(), /Review in Varial/);
+  assert.match(wrong.panel(), /fixed payout|delayed|does not match/i);
+  walletAddress = first.owner;
 });

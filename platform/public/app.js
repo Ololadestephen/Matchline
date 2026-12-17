@@ -3,6 +3,8 @@ import { assets } from './assets.js';
 import { overview, downloadCSV } from './overview.js';
 import { activity, unreadIds, reminder, reminderText } from './activity.js';
 import { clientDirectory, clientProfile, clientResults } from './clients.js';
+import { settlementPage } from './settlement.js';
+import { stale } from './stellar.js';
 import { profileForm, bindProfile, readProfile, extraFields, readExtras, draftTotals,
   adjustments, brandHeader, invoiceNotes } from './branding.js';
 
@@ -184,9 +186,6 @@ function syncLine(merchant) {
   return `<div class="sync ${stale(merchant) ? 'delayed' : ''}" data-asset="${assetOf(merchant)}">
     <span>${assetOf(merchant)} · ${stale(merchant) ? 'Updates delayed. Last verified' : 'Last checked'}: ${esc(time)} · Ledger ${merchant.ledger}</span>
     <button class="btn small ghost" data-action="refresh">${icon('refresh')}Refresh</button></div>`;
-}
-function stale(merchant) {
-  return merchant.stale || !merchant.checked || Date.now() - Date.parse(merchant.checked) > 90000;
 }
 function heading(title, action = '') {
   return `<div class="heading"><div><p class="eyebrow">${avatar(state.merchant.name)}${esc(state.merchant.name)}</p><h1>${title}</h1></div>${action}</div>`;
@@ -496,49 +495,8 @@ function payerGuide(b, merchant) {
       <p>If submission times out, look up the original transaction before retrying. A receipt appears after confirmation.</p></details>`;
 }
 function settlement() {
-  const asset = selectedAsset;
-  const m = receiver(asset);
-  const payouts = state.payouts.filter(p => assetOf(p) === asset);
-  const deploy = `${cli} contract deploy --network testnet --source merchant --wasm target/wasm32v1-none/release/matchline_settlement.wasm --optimize=false -- --owner "$(${cli} keys address merchant)" --asset ${assets[asset].contract} --workspace ${m.id}`;
-  return `${heading('Settlement', `<div class="asset-toggle">${Object.keys(assets).map(a =>
-    `<a href="#settlement/${a}" ${asset === a ? 'aria-current="page"' : ''}>${a}${receiver(a).receiver ? icon('check') : ''}</a>`).join('')}</div>`)}
-    ${asset === 'USDC' ? `<p class="warning asset-warning">Experimental · Test USDC requires an authorized trustline for Circle’s testnet issuer.
-      Use test XLM for network fees only. Never pay a USDC invoice in XLM.</p>` : ''}
-    <div class="split settlement">
-    <section class="sheet">
-    ${m.receiver ? `<h2>Verified receiver</h2>${syncLine(m)}
-      <p>Only the fixed payout account can collect test ${asset}, including unmatched ${asset}. This address cannot pay out other assets.</p>
-      <div>Receiver${code(m.receiver)}</div><div>Payout account${code(m.owner)}</div>
-      </section><aside class="sheet">
-      ${wallet.panel()}
-      ${wallet.unresolved() ? '' : `<details class="cli"><summary>Collect with Stellar CLI instead</summary><p>Simulate with your merchant identity to see the available balance. To collect it, review the destination and change <code>--send=no</code> to <code>--send=yes</code> once. Collection does not change invoice receipts.</p>
-      ${code(`${cli} contract invoke --network testnet --source merchant --id ${m.receiver} --send=no -- settle`, 'Copy simulation')}</details>`}
-      </aside></div><section class="sheet payouts">
-      <h2>Payout history</h2>
-      <p class="subtle">Confirmed transfers from this receiver to your payout account since tracking began. This is not the available balance.</p>
-      ${payouts.length ? payouts.map(p => receipt(p, true)).join('') : '<p>No confirmed payouts recorded.</p>'}</section>` :
-    `<h2>Enable ${asset} payments</h2><p>Each invoice gets its own address. Payments in test ${asset} go to one receiver controlled by your wallet.</p>
-     <ul class="steps">
-       <li>${icon('wallet')}<div><strong>Choose a payout account</strong><p>Use a funded Stellar testnet account you control. You can’t change it later.</p></div></li>
-       <li>${icon('lock')}<div><strong>Review before signing</strong><p>Check the owner and network. Matchline never needs your secret key.</p></div></li>
-       <li>${icon('paper')}<div><strong>Issue your first invoice</strong><p>Once your receiver is verified, you can share private checkout links.</p></div></li>
-     </ul></section><aside class="sheet">
-     ${wallet.panel()}
-     ${wallet.unresolved() ? '' : `<details class="cli"><summary>Advanced: Stellar CLI or existing receiver</summary>
-     <details><summary>1. Build the settlement contract</summary><p>From the Matchline source directory, use Stellar CLI 30.0.1 and Rust 1.99.1 with the wasm32v1-none target.</p>
-      ${code('stellar contract build --locked --package matchline-settlement')}<p>Expected WASM hash: <code>${state.settlementHash}</code></p></details>
-     <details><summary>2. Deploy on Stellar testnet</summary>
-      <p>Use a funded disposable identity named <b>merchant</b> in <code>.local/testnet-platform</code>. This command signs and deploys a new contract. Run it only after reviewing and approving this testnet action.</p>
-      ${code(deploy, 'Copy deploy command')}<p>Workspace ID: <code>${m.id}</code></p></details>
-     <form method="post" data-form="settlement"><h2>3. Verify and link</h2>
-       <input type="hidden" name="asset" value="${asset}">
-       ${input('owner', 'Public payout account', 'required placeholder="G..." maxlength="56" pattern="G[A-Z2-7]{55}"')}
-       ${input('receiver', 'Deployed contract', 'required placeholder="C..." maxlength="56" pattern="C[A-Z2-7]{55}"')}
-       <p class="warning">This binding is permanent. Use testnet public addresses only. Never paste a secret key.</p>
-       <button class="btn primary">Verify receiver on testnet</button>
-     </form></details>`}</aside></div>`}`;
+  return settlementPage(state, selectedAsset, wallet, { ...helpers, code, cli, receiver });
 }
-
 function render() {
   const [page, key, tab] = route();
   const filters = [...document.querySelectorAll('.filters :is(input, select)')].map(el => [el.id, el.value]);
@@ -706,7 +664,7 @@ document.addEventListener('click', event => {
   }
   const button = event.target.closest('button');
   if (!button || button.id === 'theme' || (button.form && button.type === 'submit')) return;
-  if (button.dataset.wallet) return void run(button, () => wallet.act(button.dataset.wallet));
+  if (button.dataset.wallet) return void run(payment ? button : null, () => wallet.act(button.dataset.wallet));
   const action = button.dataset.action;
   if (action === 'use-address') {
     const address = state.clients.find(c => c.id === $('#client').value)?.billingAddress;
@@ -803,7 +761,7 @@ document.addEventListener('click', event => {
         for (const code of codes) await post('/refresh', { asset: code });
       }
       await reload();
-      toast($('.sync.delayed') ? 'Waiting for testnet' : 'Balance refreshed');
+      toast($('.sync.delayed') ? 'Waiting for testnet' : route()[0] === 'settlement' ? 'Payment tracking refreshed' : 'Balance refreshed');
     } else if (action === 'retry') await reload();
   });
 });

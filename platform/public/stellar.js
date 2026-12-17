@@ -9,6 +9,10 @@ function requireMatch(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+export function stale(merchant) {
+  return Boolean(merchant.stale) || !(Date.parse(merchant.checked) > Date.now() - 90000);
+}
+
 export async function checkWallet(sdk, wallet, expected) {
   const [account, network] = await Promise.all([wallet.getAddress(), wallet.getNetwork()]);
   requireMatch(!account.error && account.address === expected && sdk.StrKey.isValidEd25519PublicKey(expected),
@@ -36,6 +40,28 @@ function testAsset(sdk, { asset, sac }) {
   return token;
 }
 
+// Read-only receiver snapshot. Absence of an entry is not a proven zero balance,
+// and a present entry is not a guarantee of transferable amount or trustline status.
+export async function receiverBalance(sdk, server, view) {
+  const { merchant, sac, asset = 'XLM' } = view;
+  requireMatch(!view.invoice && sdk.StrKey.isValidContract(merchant.receiver) &&
+    (merchant.asset ?? 'XLM') === asset, 'Check the linked payment account and currency.');
+  requireMatch(!stale(merchant) && Number.isSafeInteger(merchant.ledger) && merchant.ledger > 0,
+    'Refresh payment tracking before checking the balance.');
+  const token = testAsset(sdk, { asset, sac });
+  const network = await server.getNetwork();
+  requireMatch(network.passphrase === sdk.Networks.TESTNET && network.protocolVersion >= 30,
+    'Stellar testnet Protocol 30 or later is required.');
+  const { latestLedger, balanceEntry } = await server.getAssetBalance(merchant.receiver, token, sdk.Networks.TESTNET);
+  requireMatch(Number.isSafeInteger(latestLedger) && latestLedger > 0 && latestLedger >= merchant.ledger,
+    'The balance check is behind. Refresh and try again.');
+  if (balanceEntry === undefined) return { amount: null, ledger: latestLedger };
+  const { amount, authorized } = balanceEntry;
+  requireMatch(authorized === true && typeof amount === 'string' && /^(0|[1-9]\d{0,38})$/.test(amount) &&
+    BigInt(amount) < 2n ** 127n, 'Could not verify the account balance. Check again.');
+  return { amount, ledger: latestLedger };
+}
+
 export function intentFor(sdk, state, source) {
   const { merchant, invoice, sac, asset = 'XLM' } = state;
   requireMatch(sdk.StrKey.isValidEd25519PublicKey(source), 'Use a funded Stellar testnet account.');
@@ -49,8 +75,7 @@ export function intentFor(sdk, state, source) {
     return { kind: 'deploy', source, workspace: merchant.id, wasm: state.settlementHash, asset, sac };
   }
   const { receiver, owner } = merchant;
-  requireMatch(!merchant.stale && Date.parse(merchant.checked) > Date.now() - 90000,
-    'The last ledger check is stale. Refresh before continuing.');
+  requireMatch(!stale(merchant), 'The last ledger check is stale. Refresh before continuing.');
   requireMatch(sdk.StrKey.isValidContract(receiver) && sdk.StrKey.isValidEd25519PublicKey(owner),
     'Invalid receiver binding.');
   if (!invoice) {

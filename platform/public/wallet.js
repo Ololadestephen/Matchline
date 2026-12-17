@@ -1,5 +1,6 @@
-import { checkWallet, confirmation, connect, endpoint, intentFor, prepare, signReviewed } from './stellar.js';
+import { checkWallet, confirmation, connect, endpoint, intentFor, prepare, receiverBalance, signReviewed, stale } from './stellar.js';
 import { assets } from './assets.js';
+import { merchantPanel } from './settlement.js';
 
 // Use the packages' local browser builds only when a user opens the wallet flow.
 const scripts = new Map();
@@ -23,10 +24,9 @@ const matches = (view, asset) => view?.merchant && currency(view) === asset && v
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export function createWallet({ state, checkout, visible, api, esc, xlm, render, reload, toast }) {
-  let scope, source, review, progress, message, checking = false;
-  const kind = () => checkout ? 'pay' : state().merchant.receiver ? 'settle' : 'deploy';
+  let scope, source, review, progress, message, balance, checking = false;
   function reset() {
-    scope = source = review = progress = message = undefined;
+    scope = source = review = progress = message = balance = undefined;
   }
   function active() {
     const view = state();
@@ -36,7 +36,11 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
     // Existing native transactions must remain recoverable after upgrading.
     const key = `matchline:testnet:${asset === 'XLM' ? '' : 'USDC:'}${id}`;
     if (key !== scope?.key) {
+      // Retain only the connected public account across an idle same-workspace
+      // asset switch. Reviews, pending progress, messages and snapshots never carry.
+      const connected = !checkout && !checking && scope?.id === id ? source : undefined;
       reset();
+      source = connected;
       scope = { asset, key, id };
     }
     return scope;
@@ -59,35 +63,39 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
   const button = (action, text, style = 'primary') =>
     `<button type="button" class="btn ${style}" data-wallet="${action}">${esc(text)}</button>`;
   const field = (name, value) => `<div><dt>${name}</dt><dd>${esc(value)}</dd></div>`;
+  function snapshot(view, asset) {
+    if (!balance) return undefined;
+    const newer = [...(view.payouts ?? []), ...(view.unmatched ?? [])].some(p => currency(p) === asset && p.ledger > balance.ledger) ||
+      (view.invoices ?? []).some(b => currency(b) === asset && (b.payments ?? []).some(p => p.ledger > balance.ledger));
+    if (balance.receiver !== view.merchant?.receiver || stale(view.merchant) || newer) balance = undefined;
+    return balance;
+  }
   function panel() {
     const flow = active();
     if (!flow) return '';
     const { asset } = flow;
     const issuer = asset === 'USDC' ? field('Testnet USDC issuer', assets.USDC.issuer) : '';
     const pending = record();
+    if (!checkout) return merchantPanel({
+      view: state(), source, review, pending, progress, message,
+      balance: snapshot(state(), asset), esc, xlm, button, field,
+    });
     if (!pending && !progress && checkout && state().invoice.outstandingStroops === '0') return '';
-    const action = pending?.kind ?? kind();
     const title = pending ? 'Awaiting confirmation' : review ? 'Review transaction' :
-      action === 'pay' ? `Pay ${xlm(state().invoice.outstandingStroops, asset)}` :
-        action === 'settle' ? `Collect test ${asset}` : `Set up ${asset} payouts`;
+      `Pay ${xlm(state().invoice.outstandingStroops, asset)}`;
     let body;
     if (pending) {
       body = `<p>Check the original transaction before doing anything else. Do not send it again.</p>
         <a class="txlink" href="https://stellar.expert/explorer/testnet/tx/${pending.hash}" target="_blank" rel="noreferrer">${pending.hash}</a>
-        ${action === 'deploy' ? `<dl>${field('Receiver', pending.receiver)}${field('Owner', pending.source)}</dl>` : ''}
         ${!progress ? button('check', 'Check transaction') : ''}`;
     } else if (review) {
       const i = review.intent;
-      body = `<dl>${i.kind === 'deploy' ? field('Set up payouts in', asset) :
-        field(i.kind === 'pay' ? 'Payment' : 'Estimated payout', xlm(review.amount, asset))}
+      body = `<dl>${field('Payment', xlm(review.amount, asset))}
         ${field('Maximum network fee', xlm(review.fee, 'XLM'))}
-        ${field(i.kind === 'pay' ? 'Invoice destination' : 'Permanent payout account', i.destination ?? i.source)}</dl>
-        ${i.kind === 'deploy' ? '<p>You can’t change the payout account after setup.</p>' : ''}
-        ${i.kind === 'settle' ? '<p>You’ll collect the entire balance, including any payments received after this review.</p>' : ''}
+        ${field('Invoice destination', i.destination)}</dl>
         <details><summary>Signing details</summary><dl>${field('Signing account', i.source)}
-          ${i.kind === 'pay' ? field('Invoice ID', i.id) + field('Payout account', i.owner) : ''}
+          ${field('Invoice ID', i.id) + field('Payout account', i.owner)}
           ${issuer}${field('Asset contract', i.sac)}${field('Receiver', review.receiver)}
-          ${i.kind === 'deploy' ? field('Contract SHA-256', i.wasm) : ''}
           ${field('Transaction hash', review.hash)}</dl></details>
         ${!progress ? `<div class="actions">${button('sign', 'Review in Varial')}${button('cancel', 'Cancel', 'ghost')}</div>` : ''}`;
     } else if (source) {
@@ -100,7 +108,7 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
     return `<section class="wallet" aria-label="Browser wallet">
       <div><span class="wallet-label">Varial · Stellar testnet · ${asset} · Experimental</span><h2>${title}</h2></div>
       ${issuer && !review && !pending ? `<p>Add test USDC to your wallet to enable its trustline.
-        ${checkout ? 'You’ll need enough test USDC to pay and ' : 'Keep '}test XLM for network fees.</p>
+        You’ll need enough test USDC to pay and test XLM for network fees.</p>
         <details><summary>Check the USDC issuer</summary><dl>${issuer}</dl></details>` : ''}
       ${body}<p role="status">${esc(progress || message || '')}</p>
     </section>`;
@@ -108,7 +116,13 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
   function paint(text) {
     progress = text;
     const el = document.querySelector('.wallet');
-    if (el && visible() && state()) el.outerHTML = panel();
+    if (el && visible() && state()) {
+      const refocus = !checkout && el.contains(document.activeElement);
+      el.outerHTML = panel();
+      if (refocus && (!document.activeElement || document.activeElement === document.body)) {
+        document.querySelector('.wallet h2')?.focus({ preventScroll: true });
+      }
+    }
   }
   async function fresh(flow) {
     ensureCurrent(flow);
@@ -129,6 +143,7 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
     return next;
   }
   async function track(sdk, server, flow, pending, attempts) {
+    balance = undefined;
     for (let n = 0; n < attempts; n++) {
       ensureCurrent(flow);
       if (record()?.hash !== pending.hash) return;
@@ -171,6 +186,7 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
     const flow = active();
     if (!flow) return;
     if (action === 'cancel') { review = undefined; paint(); return; }
+    if (action === 'balance' && (checkout || review || !state().merchant.receiver)) return;
     if (action === 'reset') {
       reset();
       paint();
@@ -190,6 +206,21 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
         return await track(sdk, server, flow, pending, 1);
       }
       if (action === 'check') return await reload();
+      if ((action === 'prepare' || action === 'balance') && !checkout && state().merchant.receiver && stale(state().merchant)) {
+        throw new Error('Payment tracking is delayed. Refresh before continuing.');
+      }
+      if (action === 'balance' && !checkout && !review && state().merchant.receiver) {
+        const view = state();
+        balance = undefined;
+        paint('Checking your balance on Stellar testnet...');
+        const result = await receiverBalance(sdk, server, view).catch(() => {
+          throw new Error('Could not verify the balance on testnet. Refresh tracking and try again.');
+        });
+        ensureCurrent(flow);
+        if (state().merchant.receiver !== view.merchant.receiver) throw new Error('Payment account changed. Check again.');
+        balance = { ...result, receiver: view.merchant.receiver, checked: Date.now() };
+        return;
+      }
       const wallet = await library('/varial.js', 'freighterApi');
       ensureCurrent(flow);
       if (action === 'connect') {
@@ -198,6 +229,7 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
         ensureCurrent(flow);
         source = connected;
       } else if (action === 'prepare') {
+        balance = undefined;
         paint('Checking the balance and network fee on testnet...');
         await checkWallet(sdk, wallet, source);
         const intent = intentFor(sdk, await fresh(flow), source);

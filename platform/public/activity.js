@@ -1,3 +1,4 @@
+import { stale as delayed } from './stellar.js';
 const receivers = state => state.receivers ?? { XLM: state.merchant };
 const assetOf = item => item.asset || 'XLM';
 const outstanding = b => b.issued && BigInt(b.outstandingStroops) > 0n;
@@ -7,10 +8,6 @@ const date = value => new Date(value).toLocaleDateString('en', {
 const timestamp = value => value ? new Date(value).toLocaleString() : 'Not recorded';
 const rank = { delayed: 0, exception: 1, overdue: 2, followUp: 3, confirmed: 4, future: 5 };
 
-// Match the shell's 90-second freshness window even when only computing the badge.
-function delayed(receiver) {
-  return receiver.stale || !receiver.checked || Date.now() - Date.parse(receiver.checked) > 90000;
-}
 
 // One current notice per invoice. A new balance or due milestone needs a fresh
 // review, but polling, sorting and acknowledging never change ledger history.
