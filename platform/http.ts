@@ -52,7 +52,12 @@ export function server(ledger: Ledger, external?: string) {
       const origin = external || `http://${host}`;
       requireValue(external ? host === new URL(external).host :
         host === `127.0.0.1:${port}` || host === `localhost:${port}`, 'Unknown origin.', 403);
-      const path = req.url ?? '';
+      const rawPath = req.url ?? '';
+      let parsed: URL;
+      try { parsed = new URL(rawPath, origin); }
+      catch { throw new Problem(400, 'Invalid request.'); }
+      const pathname = parsed.pathname;
+      const path = rawPath;
       const post = req.method === 'POST';
       requireValue(post || req.method === 'GET', 'Method not supported.', 405);
       if (post) {
@@ -67,7 +72,12 @@ export function server(ledger: Ledger, external?: string) {
             return json(503, { ok: false });
           }
         }
-        if (path.startsWith('/pay/') || path.startsWith('/api/')) {
+        if (pathname === '/robots.txt') {
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.end('User-agent: *\nDisallow: /pay/\nDisallow: /api/\n');
+          return;
+        }
+        if (pathname.startsWith('/pay/') || pathname.startsWith('/api/')) {
           res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
         }
         const file = files.get(path);
@@ -78,7 +88,7 @@ export function server(ledger: Ledger, external?: string) {
           res.end(await readFile(file));
           return;
         }
-        if (path === '/' || /^\/pay\/[a-f0-9]{48}$/.test(path)) {
+        if (pathname === '/' || /^\/pay\/[a-f0-9]{48}$/.test(pathname)) {
           res.setHeader('Content-Type', 'text/html; charset=utf-8');
           res.end(await readFile(shell));
           return;
@@ -88,6 +98,7 @@ export function server(ledger: Ledger, external?: string) {
           if (checkout[2]) await ledger.refreshCheckout(checkout[1]);
           return json(200, store.checkout(checkout[1]));
         }
+        if (!pathname.startsWith('/api/')) return json(404, { error: 'Not found.' });
       }
 
       const session = req.headers.cookie?.split(/;\s*/).find(v => v.startsWith(`${cookie}=`))?.slice(cookie.length + 1) ?? '';

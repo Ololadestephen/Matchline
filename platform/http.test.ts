@@ -38,6 +38,16 @@ test('HTTPS proxy uses the canonical origin for checkout links and secure sessio
   assert.equal(checkout.status, 200);
   assert.match(String(checkout.headers['x-robots-tag']), /noindex/);
   assert.ok(checkout.headers['strict-transport-security']);
+  const homeWithQuery = await visit('/?utm_source=dorahacks');
+  assert.equal(homeWithQuery.status, 200);
+  assert.match(String(homeWithQuery.headers['content-type']), /text\/html/);
+  const payWithQuery = await visit(`/pay/${'0'.repeat(48)}?ref=client`);
+  assert.equal(payWithQuery.status, 200);
+  assert.match(String(payWithQuery.headers['x-robots-tag']), /noindex/);
+  const robots = await visit('/robots.txt');
+  assert.equal(robots.status, 200);
+  assert.match(robots.data, /Disallow: \/pay\//);
+  assert.equal((await visit('/missing-page')).status, 404);
 });
 
 test('HTTP: authenticated tenant comes from the session, not request data or checkout links', async t => {

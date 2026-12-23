@@ -819,10 +819,10 @@ async function tick() {
       el.classList.contains('delayed') !== Boolean(stale(receiver(el.dataset.asset))));
     const countChanged = !payment && $('.activity-button')?.getAttribute('aria-label') !== `Activity, ${unreadIds(next).length} unread`;
     if (changed || clientsChanged || payoutChanged || activityChanged || staleChanged || countChanged) {
-      // Don't carry a reminder preview over to another invoice when the inbox reorders.
-      const open = [...main.querySelectorAll('details')].map(el => el.open && !el.closest('.activity-item, .client-history'));
+      // Don't carry a reminder or receipt disclosure over to another item when the list reorders.
+      const open = [...main.querySelectorAll('details')].map(el => el.open && !el.closest('.activity-item, .client-history, .receipt-entry'));
       render();
-      main.querySelectorAll('details').forEach((el, i) => { if (open[i] && !el.closest('.activity-item, .client-history')) el.open = true; });
+      main.querySelectorAll('details').forEach((el, i) => { if (open[i] && !el.closest('.activity-item, .client-history, .receipt-entry')) el.open = true; });
       if (payoutChanged) toast('Payout history updated');
       else if (changed) {
         const prior = new Map((previous.invoices ?? [previous.invoice]).map(b => [b.key, b]));
