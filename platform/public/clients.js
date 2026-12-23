@@ -98,7 +98,7 @@ export function clientProfile(state, client, tab, helpers) {
   const content = () => {
     if (current === 'payments') {
       return payments.length ? `<div class="stack client-history">${payments.map(({ bill, payment }) =>
-        `<section class="sheet"><a class="receipt-link" href="#invoice/${bill.key}">${avatar(bill.customer)}<b>${esc(number(bill))}</b>${icon('next')}</a>${receipt(payment)}</section>`).join('')}</div>` :
+        `<section class="sheet"><a class="receipt-link" href="#invoice/${bill.key}">${avatar(bill.customer)}<b>${esc(number(bill))}</b>${icon('next')}</a>${receipt(payment, { bill })}</section>`).join('')}</div>` :
         empty('No payments yet', 'Confirmed testnet payments from this client will appear here with their receipts.');
     }
     if (current === 'reminders') {

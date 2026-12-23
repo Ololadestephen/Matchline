@@ -4,6 +4,7 @@ import { overview, downloadCSV } from './overview.js';
 import { activity, unreadIds, reminder, reminderText } from './activity.js';
 import { clientDirectory, clientProfile, clientResults } from './clients.js';
 import { settlementPage } from './settlement.js';
+import { checkoutProofAside, invoiceProofSection, receiptCard, receiptsPage, receiptsResults } from './receipts.js';
 import { stale } from './stellar.js';
 import { profileForm, bindProfile, readProfile, extraFields, readExtras, draftTotals,
   adjustments, brandHeader, invoiceNotes } from './branding.js';
@@ -76,7 +77,7 @@ $('#theme').innerHTML = icon('moon') + icon('sun');
 $('.network').insertAdjacentHTML('afterbegin', icon('stellar'));
 let state, pending = false, messageTimer, refreshing = false;
 let selectedAsset, period = '30d';
-const helpers = { esc, money, icon, number, avatar, overdue, heading, link, onboarding, syncLine, input, copy, stale, back, invoiceRow, searchBox, empty, receipt, totalsByAsset };
+const helpers = { esc, money, icon, number, avatar, overdue, heading, link, onboarding, syncLine, input, copy, code, badge, receiver, stale, back, invoiceRow, searchBox, empty, receipt, totalsByAsset };
 const wallet = createWallet({
   api, esc, xlm: money, toast, reload, render,
   state: () => !state || payment ? state : {
@@ -254,6 +255,11 @@ function filter() {
     $('#results').innerHTML = clientResults(state, helpers, q, $('#client-filter')?.value ?? 'All clients');
     return;
   }
+  if (route()[0] === 'receipts') {
+    $('#results').innerHTML = receiptsResults(state, helpers, q,
+      $('#receipt-asset')?.value ?? 'All assets', $('#receipt-status')?.value ?? 'All statuses');
+    return;
+  }
   const status = $('#filter').value;
   const rows = state.invoices.filter(b => assetOf(b) === selectedAsset && `${number(b)} ${b.customer}`.toLowerCase().includes(q) &&
     (status === 'All invoices' || status === b.status || (status === 'Overdue' && overdue(b)) ||
@@ -407,28 +413,12 @@ function updateEditor() {
   }
 }
 
-function receipt(p, payout = false) {
-  const m = receiver(assetOf(p));
-  const parties = payout
-    ? `<dt>From receiver</dt><dd>${esc(m.receiver)}</dd><dt>To owner</dt><dd>${esc(m.owner)}</dd>`
-    : `<dt>From</dt><dd>${esc(p.payer)}</dd>`;
-  return `<article class="transfer"><div class="spread"><strong>${icon('check')}${money(p.amount, p.asset)} ${payout ? 'collected' : 'received'}</strong>
-    <a target="_blank" rel="noreferrer" class="txlink" href="https://stellar.expert/explorer/testnet/tx/${p.txHash}">Stellar Expert ${icon('external')}</a></div>
-    <p class="subtle">Ledger ${p.ledger} · ${esc(new Date(p.time).toLocaleString())}</p>
-    <details><summary>Transfer details</summary><dl>
-      ${parties}<dt>Transaction</dt><dd>${code(p.txHash, 'Copy transaction')}</dd><dt>Event ID</dt><dd>${esc(p.eventId)}</dd>
-    </dl></details></article>`;
+function receipt(p, options = false) {
+  const opts = typeof options === 'boolean' ? { payout: options } : options;
+  return receiptCard(p, { merchant: receiver(assetOf(p)), ...opts }, helpers);
 }
 function receipts() {
-  const records = state.invoices.flatMap(b => b.payments.map(p => ({ b, p }))).sort((a, b) => b.p.ledger - a.p.ledger);
-  return `${heading('Receipts')}${records.length ? `<div class="summary-band"><span>Confirmed payments · ${records.length}</span>
-    <strong>${totalsByAsset(records.map(r => r.p), 'amount')}</strong></div>` : ''}
-    ${Object.values(state.receivers ?? { XLM:state.merchant }).map(syncLine).join('')}<div class="stack">
-    ${records.map(({ b, p }) => `<section class="sheet"><a class="receipt-link" href="#invoice/${b.key}">${avatar(b.customer)}<b>${esc(b.customer)} · ${number(b)}</b>${icon('next')}</a>${receipt(p)}</section>`).join('') ||
-    empty('No confirmed transfers', 'After an invoice receives a payment, you’ll see the amount and Stellar transaction here.', link('invoices', 'View invoices'))}
-    ${state.unmatched.length ? `<h2>Unmatched transfers</h2>${state.unmatched.map(e => `<div class="sheet">${esc(e.reason)} · Ledger ${e.ledger}
-      <a href="https://stellar.expert/explorer/testnet/tx/${e.txHash}" target="_blank" rel="noreferrer">${e.txHash}</a></div>`).join('')}` : ''}
-  </div>`;
+  return receiptsPage(state, helpers);
 }
 
 function invoiceView(b) {
@@ -439,13 +429,15 @@ function invoiceView(b) {
   const format = n => money(n, asset);
   const url = !payment && b.token ? `${state.origin}/pay/${b.token}` : '';
   const paid = b.outstandingStroops === '0';
+  const partial = b.issued && !paid && BigInt(b.receivedStroops || '0') > 0n;
+  const verifiedCheckout = payment && paid && !wallet.unresolved();
   const actions = b.issued ? `<p class="subtle">Anyone with this link can view the invoice. Share it only with your client.</p>
     <button type="button" class="btn primary" data-copy="${esc(url)}">${icon('copy')}Copy checkout link</button>
     <a class="btn secondary" href="${url}" target="_blank" rel="noreferrer">Open checkout ${icon('external')}</a>` :
     `<p class="subtle">Review the client and amount. Issuing locks the invoice and creates a private checkout link.</p>
     ${m.receiver ? `<button class="btn primary" data-action="issue">Issue invoice${icon('arrow')}</button>` : link(`settlement/${asset}`, `Enable ${asset} payments ${icon('arrow')}`)}
     <a class="btn secondary" href="#edit/${b.key}">Edit draft</a>`;
-  const title = !b.issued ? 'Review draft' : !payment ? 'Private checkout' : paid ? 'No balance due' : 'Payment details';
+  const title = !b.issued ? 'Review draft' : !payment ? 'Private checkout' : 'Payment details';
   return `${payment ? `<div class="checkout-title">${icon('lock')} Private invoice</div>` : back('invoices', 'Invoices')}
     ${payment && !paid ? `<button type="button" class="btn primary jump-pay" data-action="pay-jump">${icon('down')}Jump to payment</button>` : ''}
     <div class="split invoice-layout">
@@ -465,14 +457,16 @@ function invoiceView(b) {
       ${notes.terms}
       ${b.note ? `<p class="invoice-note"><small>Note</small>${esc(b.note)}</p>` : ''}
       <p class="warning">Stellar testnet only. No real funds. ${asset === 'USDC' ? 'USDC is experimental. ' : ''}Only the merchant’s payout account can collect test ${asset}. Other assets sent here cannot be withdrawn.</p>
-      ${b.payments.length ? `<h2>Payment receipts</h2>${b.payments.map(p => receipt(p)).join('')}` : ''}
+      ${invoiceProofSection(b, m, { payment, pending: payment && wallet.unresolved(), stale }, helpers)}
       <div class="actions"><button class="btn secondary small" data-action="pdf">${icon('down')}Download PDF</button>
         <button class="btn ghost small" data-action="print">${icon('paper')}Print</button></div>
     </article>
     <aside class="sheet payment-tools">
+      ${verifiedCheckout ? `${checkoutProofAside(b, m, { stale }, helpers)}${syncLine(m)}` : `
       <h2>${title}</h2>
       ${!payment ? `${actions}<a class="btn secondary" href="#duplicate/${b.key}">${icon('copy')}${b.extras?.interval ? `Next ${b.extras.interval} draft` : 'Duplicate as draft'}</a>
         ${reminder(state, b, helpers)}` : ''}
+      ${payment && partial ? `<div class="checkout-partial-note"><strong>${format(b.receivedStroops)} of ${format(b.dueStroops)} paid</strong><span>${format(b.outstandingStroops)} remaining to the same invoice address.</span></div>` : ''}
       ${payment && (!stale(m) || wallet.unresolved()) ? wallet.panel() : ''}
       ${payment && !paid && !wallet.unresolved() ? payerGuide(b, m) : ''}
       ${b.issued ? `${syncLine(m)}
@@ -480,7 +474,7 @@ function invoiceView(b) {
         <details><summary>Settlement details</summary><dl><dt>Issued</dt><dd>${esc(b.issued)}</dd>
           <dt>Invoice ID</dt><dd>${b.id}</dd><dt>Receiver</dt><dd>${m.receiver}</dd><dt>Fixed payout</dt><dd>${m.owner}</dd>
           <dt>${asset} contract</dt><dd>${assets[asset].contract}</dd>
-          ${assets[asset].issuer ? `<dt>Testnet issuer</dt><dd>${assets[asset].issuer}</dd>` : ''}</dl></details>` : ''}
+          ${assets[asset].issuer ? `<dt>Testnet issuer</dt><dd>${assets[asset].issuer}</dd>` : ''}</dl></details>` : ''}`}
     </aside></div>`;
 }
 
@@ -685,7 +679,9 @@ document.addEventListener('click', event => {
   }
   if (action === 'clear-filters') {
     $('#search').value = '';
-    $('#filter').value = 'All invoices';
+    if ($('#filter')) $('#filter').value = 'All invoices';
+    if ($('#receipt-asset')) $('#receipt-asset').value = 'All assets';
+    if ($('#receipt-status')) $('#receipt-status').value = 'All statuses';
     filter();
     $('#search').focus();
     return;
@@ -710,10 +706,11 @@ document.addEventListener('click', event => {
     return updateEditor();
   }
   if (action === 'print') return window.print();
-  if (action === 'pay-jump') {
-    const target = $('.payment-tools');
+  if (action === 'pay-jump' || action === 'proof-jump' || action === 'scroll-unmatched') {
+    const selector = action === 'pay-jump' ? '.payment-tools' : action === 'proof-jump' ? '#payment-proof' : '#unmatched-transfers';
+    const target = $(selector);
     target?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
-    target?.querySelector('button, summary, a')?.focus({ preventScroll: true });
+    target?.querySelector('summary, button, a')?.focus({ preventScroll: true });
     return;
   }
   void run(button, async () => {
