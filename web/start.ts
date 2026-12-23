@@ -7,8 +7,16 @@ import { Store } from '../reconciliation/store.ts';
 import { app } from './server.ts';
 import { Service } from './service.ts';
 
+function readPair(path: string): Pair {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as Pair;
+  } catch {
+    throw Error(`Could not parse pair file: ${path}`);
+  }
+}
+
 const [file = 'matchline.sqlite', pairFile] = process.argv.slice(2);
-const pair: Pair = pairFile ? JSON.parse(readFileSync(pairFile, 'utf8')) : demoPair;
+const pair: Pair = pairFile ? readPair(pairFile) : demoPair;
 const store = new Store(file, pair, pairFile ? undefined : demoC.C);
 const service = new Service(store, !pairFile, { initialAnchor: pairFile ? undefined : demoC.anchor });
 const port = Number(process.env.PORT ?? 4175);

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { Networks, StrKey, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { invoice } from '../invoices.mjs';
 import { assets } from '../platform/public/assets.js';
-import type { AssetCode } from '../platform/store.ts';
+
+export type AssetCode = keyof typeof assets;
 
 export type Seed = ReturnType<typeof invoice>;
 export type Pair = {
@@ -87,32 +88,31 @@ function sacTransfer({ event: e, tx }: Checked, code: AssetCode) {
 
 type Routes = (Pick<Row, 'id' | 'afterLedger'> & { asset?: AssetCode })[];
 
+function parseMuxedMap(v: xdr.ScVal): { amount: bigint; id: string } | string {
+  if (v.type !== 'scvMap' || !v.map) return 'missing muxed ID';
+  if (v.map.length !== 2) return 'invalid transfer fields';
+  const [amount, id] = v.map;
+  const validKeys = amount.key.type === 'scvSymbol' && scValToNative(amount.key) === 'amount' &&
+    id.key.type === 'scvSymbol' && scValToNative(id.key) === 'to_muxed_id';
+  if (!validKeys || amount.val.type !== 'scvI128' || id.val.type !== 'scvU64') {
+    return 'invalid transfer fields';
+  }
+  const value: bigint = scValToNative(amount.val);
+  if (value <= 0n) return 'nonpositive amount';
+  return { amount: value, id: id.val.value.toString() };
+}
+
 function allocate(pair: Binding, rows: Routes, ledger: number, transfer: ReturnType<typeof sacTransfer>): Allocation | string {
   if (typeof transfer === 'string') return transfer;
   const { from, to, value: v } = transfer;
   if (to !== pair.receiver) return 'wrong receiver';
   if (!StrKey.isValidEd25519PublicKey(from) || (pair.payer !== null && from !== pair.payer)) return 'unsupported payer';
-
-  if (v.type !== 'scvMap' || !v.map) return 'missing muxed ID';
-  if (v.map.length !== 2) return 'invalid transfer fields';
-  const [amount, id] = v.map;
-  if (
-    amount.key.type !== 'scvSymbol' ||
-    scValToNative(amount.key) !== 'amount' ||
-    id.key.type !== 'scvSymbol' ||
-    scValToNative(id.key) !== 'to_muxed_id'
-  ) {
-    return 'invalid transfer fields';
-  }
-  const amountVal = amount.val;
-  const idVal = id.val;
-  if (amountVal.type !== 'scvI128' || idVal.type !== 'scvU64') return 'invalid transfer fields';
-  const value: bigint = scValToNative(amountVal);
-  if (value <= 0n) return 'nonpositive amount';
-  const row = rows.find(r => r.id === idVal.value.toString() && (r.asset === undefined || r.asset === transfer.code));
+  const parsed = parseMuxedMap(v);
+  if (typeof parsed === 'string') return parsed;
+  const row = rows.find(r => r.id === parsed.id && (r.asset === undefined || r.asset === transfer.code));
   if (!row) return 'unknown muxed ID';
   if (ledger <= row.afterLedger) return 'before invoice';
-  return { id: row.id, amount: value };
+  return { id: row.id, amount: parsed.amount };
 }
 
 export function classify(pair: Binding, rows: Routes, checked: Checked) {

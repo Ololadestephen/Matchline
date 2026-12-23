@@ -171,8 +171,8 @@ test('merchant API creates and reconciles invoices while public API remains scop
   assert.equal(publicList.body.demo, true);
   assert.equal(publicList.body.merchant, false);
   assert.deepEqual(
-    publicList.body.invoices.map((row: { id: string }) => row.id).sort(),
-    [pair.A.id, pair.B.id, demoC.C.id].sort(),
+    publicList.body.invoices.map((row: { id: string }) => row.id).sort((a: string, b: string) => a.localeCompare(b)),
+    [pair.A.id, pair.B.id, demoC.C.id].sort((a, b) => a.localeCompare(b)),
   );
   assert.ok(!publicList.body.invoices.some((row: { id: string }) => row.id === created.id));
   assert.deepEqual(publicList.body.unmatched, []);

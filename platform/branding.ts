@@ -1,6 +1,6 @@
 import { maxStroops } from '../reconciliation/amount.ts';
 import { calculateAdjustments, intervals, logoEdge, logoLimit } from './public/branding.js';
-import { Problem, requireValue } from './store.ts';
+import { Problem, requireValue } from './errors.ts';
 
 export const billingAddress = (value: unknown) => text(value, 'billing address', 300, true);
 

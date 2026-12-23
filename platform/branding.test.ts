@@ -67,7 +67,7 @@ test('reject invalid rates, zero or overflowing invoices and unsupported templat
   assert.throws(() => validateExtras({}, 0n), invalid);
 });
 
-const esc = (value: string) => String(value).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const esc = (value: unknown) => String(value).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const input = (name: string, label: string, attributes: string, value = '') =>
   `<label>${label}<input name="${name}" ${attributes} value="${esc(value)}"></label>`;
 

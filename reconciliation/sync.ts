@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { Address, Networks, nativeToScVal } from '@stellar/stellar-sdk';
 import { assets } from '../platform/public/assets.js';
-import type { AssetCode } from '../platform/store.ts';
 import { rpc } from '../rpc.mjs';
-import type { Checked, Confirmation, Transfer } from './domain.ts';
+import type { AssetCode, Checked, Confirmation, Transfer } from './domain.ts';
 import type { Store } from './store.ts';
 
 export type Read = (method: string, params?: Record<string, unknown>) => Promise<unknown>;
@@ -42,7 +41,7 @@ function through(ledger: number) {
   return ((BigInt(ledger) << 32n) | 0xffffffffn).toString().padStart(19, '0') + '-4294967295';
 }
 
-async function scanWindow(read: Read, receiver: string, start: number, end: number, asset: AssetCode, owner?: string) {
+function buildFilters(receiver: string, asset: AssetCode, owner?: string) {
   const transfer = nativeToScVal('transfer', { type: 'symbol' }).toXdr('base64');
   const contract = new Address(receiver).toScVal().toXdr('base64');
   const name = nativeToScVal(assets[asset].topic).toXdr('base64');
@@ -55,6 +54,35 @@ async function scanWindow(read: Read, receiver: string, start: number, end: numb
     filters.push({ type: 'contract', contractIds: [other.contract],
       topics: [[transfer, '*', contract, nativeToScVal(other.topic).toXdr('base64')]] });
   }
+  return { contract, filters };
+}
+
+function assertPageRange(p: Page, start: number, end: number, cursor: string) {
+  assert.ok(
+    Number.isSafeInteger(p.oldestLedger) &&
+      p.oldestLedger <= start &&
+      Number.isSafeInteger(p.latestLedger) &&
+      p.latestLedger >= end,
+    'Incomplete RPC range',
+  );
+  assert.match(p.cursor, /^\d{19}-\d{10}$/);
+  assert.ok(p.cursor > cursor, 'Stalled RPC cursor');
+}
+
+function assertEventOrder(e: Transfer, start: number, latestLedger: number, previous: string, cursor: string) {
+  assert.match(e.id, /^\d{19}-\d{10}$/);
+  assert.ok(e.id >= previous && e.id <= cursor, 'Unordered event page');
+  assert.ok(
+    Number.isSafeInteger(e.ledger) &&
+      e.ledger >= start &&
+      e.ledger <= latestLedger &&
+      Number(BigInt(e.id.split('-')[0]) >> 32n) === e.ledger,
+    'Invalid event ledger',
+  );
+}
+
+async function scanWindow(read: Read, receiver: string, start: number, end: number, asset: AssetCode, owner?: string) {
+  const { contract, filters } = buildFilters(receiver, asset, owner);
   const events: Transfer[] = [];
   let cursor = '';
   const limit = 100;
@@ -64,26 +92,10 @@ async function scanWindow(read: Read, receiver: string, start: number, end: numb
       ? { filters, pagination: { limit, cursor } }
       : { startLedger: start, endLedger: end + 1, filters, pagination: { limit } };
     const p = (await read('getEvents', params)) as Page;
-    assert.ok(
-      Number.isSafeInteger(p.oldestLedger) &&
-        p.oldestLedger <= start &&
-        Number.isSafeInteger(p.latestLedger) &&
-        p.latestLedger >= end,
-      'Incomplete RPC range',
-    );
-    assert.match(p.cursor, /^\d{19}-\d{10}$/);
-    assert.ok(p.cursor > cursor, 'Stalled RPC cursor');
+    assertPageRange(p, start, end, cursor);
     let previous = cursor;
     for (const e of p.events) {
-      assert.match(e.id, /^\d{19}-\d{10}$/);
-      assert.ok(e.id >= previous && e.id <= p.cursor, 'Unordered event page');
-      assert.ok(
-        Number.isSafeInteger(e.ledger) &&
-          e.ledger >= start &&
-          e.ledger <= p.latestLedger &&
-          Number(BigInt(e.id.split('-')[0]) >> 32n) === e.ledger,
-        'Invalid event ledger',
-      );
+      assertEventOrder(e, start, p.latestLedger, previous, p.cursor);
       previous = e.id;
       if (owner && e.topic[2] !== contract && e.topic[1] !== contract) continue;
       if (e.ledger <= end) events.push(e);

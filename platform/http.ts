@@ -26,6 +26,85 @@ async function body(req: IncomingMessage): Promise<Input> {
   throw new Problem(400, 'Invalid request.');
 }
 
+function contentType(path: string) {
+  if (path.endsWith('.woff2')) return 'font/woff2';
+  if (path.endsWith('.svg')) return 'image/svg+xml';
+  if (path.endsWith('.js')) return 'text/javascript';
+  if (path.endsWith('.png')) return 'image/png';
+  return 'text/css';
+}
+
+type JsonWriter = (status: number, data: unknown) => void;
+
+async function handlePublicGet(
+  path: string,
+  pathname: string,
+  res: import('node:http').ServerResponse,
+  ledger: Ledger,
+  json: JsonWriter,
+): Promise<boolean> {
+  if (path === '/healthz') {
+    try {
+      ledger.store.db.prepare('SELECT 1 FROM merchants LIMIT 1').get();
+      json(200, { ok: true });
+    } catch {
+      json(503, { ok: false });
+    }
+    return true;
+  }
+  if (pathname === '/robots.txt') {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.end('User-agent: *\nDisallow: /pay/\nDisallow: /api/\n');
+    return true;
+  }
+  if (pathname.startsWith('/pay/') || pathname.startsWith('/api/')) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  }
+  const file = files.get(path);
+  if (file) {
+    res.setHeader('Content-Type', contentType(path));
+    res.end(await readFile(file));
+    return true;
+  }
+  if (pathname === '/' || /^\/pay\/[a-f0-9]{48}$/.test(pathname)) {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end(await readFile(shell));
+    return true;
+  }
+  const checkout = /^\/api\/pay\/([a-f0-9]{48})(\?check=1)?$/.exec(path);
+  if (checkout) {
+    if (checkout[2]) await ledger.refreshCheckout(checkout[1]);
+    json(200, ledger.store.checkout(checkout[1]));
+    return true;
+  }
+  if (!pathname.startsWith('/api/')) {
+    json(404, { error: 'Not found.' });
+    return true;
+  }
+  return false;
+}
+
+async function handleMerchantPost(
+  path: string,
+  id: string,
+  input: Input,
+  ledger: Ledger,
+  json: JsonWriter,
+): Promise<boolean> {
+  const { store } = ledger;
+  const client = /^\/api\/clients(?:\/([a-f0-9]{32}))?$/.exec(path);
+  const draft = /^\/api\/drafts(?:\/([a-f0-9]{32}))?$/.exec(path);
+  const issue = /^\/api\/issue\/([a-f0-9]{32})$/.exec(path);
+  if (path === '/api/profile') { json(200, store.saveProfile(id, input)); return true; }
+  if (path === '/api/acknowledge') { json(200, store.acknowledge(id, input)); return true; }
+  if (client) { json(200, store.saveClient(id, input, client[1])); return true; }
+  if (draft) { json(200, store.saveDraft(id, input, draft[1])); return true; }
+  if (issue) { json(200, await ledger.issue(id, issue[1], input.version)); return true; }
+  if (path === '/api/settlement') { await ledger.connect(id, input); json(200, { ok: true }); return true; }
+  if (path === '/api/refresh') { await ledger.refresh(id, assetCode(input.asset)); json(200, { ok: true }); return true; }
+  return false;
+}
+
 export function server(ledger: Ledger, external?: string) {
   const { store } = ledger;
   const secure = Boolean(external);
@@ -33,13 +112,34 @@ export function server(ledger: Ledger, external?: string) {
   const attempts = new Map<string, { count: number; until: number }>();
   let authenticating = 0;
 
+  async function authenticate(req: IncomingMessage, session: string, register: boolean, setSession: (t: string) => void) {
+    const input = await body(req);
+    const now = Date.now();
+    const name = String(input.login ?? '').toLowerCase().trim().slice(0, 40);
+    for (const [key, entry] of attempts) if (entry.until < now) attempts.delete(key);
+    for (const bucket of [`login:${name}`, `ip:${req.socket.remoteAddress}`]) {
+      const entry = attempts.get(bucket) ?? { count: 0, until: now + 60000 };
+      attempts.set(bucket, entry);
+      requireValue(++entry.count <= (bucket.startsWith('ip:') ? 60 : 8), 'Try again in one minute.', 429);
+    }
+    requireValue(authenticating < 4, 'Sign-in busy. Try again shortly.', 429);
+    authenticating++;
+    try {
+      const fresh = await store.authenticate(input, register);
+      if (session) store.logout(session);
+      setSession(fresh);
+    } finally {
+      authenticating--;
+    }
+  }
+
   return createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     res.setHeader('Content-Security-Policy', `default-src 'self'; img-src 'self' data: blob:; connect-src 'self' ${endpoint}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'`);
-    const json = (status: number, data: unknown) => {
+    const json: JsonWriter = (status, data) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(data));
     };
@@ -63,65 +163,14 @@ export function server(ledger: Ledger, external?: string) {
       if (post) {
         requireValue(req.headers.origin === origin && req.headers['content-type'] === 'application/json',
           'Invalid request origin or format.', 403);
-      } else {
-        if (path === '/healthz') {
-          try {
-            store.db.prepare('SELECT 1 FROM merchants LIMIT 1').get();
-            return json(200, { ok: true });
-          } catch {
-            return json(503, { ok: false });
-          }
-        }
-        if (pathname === '/robots.txt') {
-          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-          res.end('User-agent: *\nDisallow: /pay/\nDisallow: /api/\n');
-          return;
-        }
-        if (pathname.startsWith('/pay/') || pathname.startsWith('/api/')) {
-          res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
-        }
-        const file = files.get(path);
-        if (file) {
-          const type = path.endsWith('.woff2') ? 'font/woff2' : path.endsWith('.svg') ? 'image/svg+xml' :
-            path.endsWith('.js') ? 'text/javascript' : path.endsWith('.png') ? 'image/png' : 'text/css';
-          res.setHeader('Content-Type', type);
-          res.end(await readFile(file));
-          return;
-        }
-        if (pathname === '/' || /^\/pay\/[a-f0-9]{48}$/.test(pathname)) {
-          res.setHeader('Content-Type', 'text/html; charset=utf-8');
-          res.end(await readFile(shell));
-          return;
-        }
-        const checkout = /^\/api\/pay\/([a-f0-9]{48})(\?check=1)?$/.exec(path);
-        if (checkout) {
-          if (checkout[2]) await ledger.refreshCheckout(checkout[1]);
-          return json(200, store.checkout(checkout[1]));
-        }
-        if (!pathname.startsWith('/api/')) return json(404, { error: 'Not found.' });
+      } else if (await handlePublicGet(path, pathname, res, ledger, json)) {
+        return;
       }
 
       const session = req.headers.cookie?.split(/;\s*/).find(v => v.startsWith(`${cookie}=`))?.slice(cookie.length + 1) ?? '';
       if (post && (path === '/api/signup' || path === '/api/login')) {
-        const input = await body(req);
-        const now = Date.now();
-        const name = String(input.login ?? '').toLowerCase().trim().slice(0, 40);
-        for (const [key, entry] of attempts) if (entry.until < now) attempts.delete(key);
-        for (const bucket of [`login:${name}`, `ip:${req.socket.remoteAddress}`]) {
-          const entry = attempts.get(bucket) ?? { count: 0, until: now + 60000 };
-          attempts.set(bucket, entry);
-          requireValue(++entry.count <= (bucket.startsWith('ip:') ? 60 : 8), 'Try again in one minute.', 429);
-        }
-        requireValue(authenticating < 4, 'Sign-in busy. Try again shortly.', 429);
-        authenticating++;
-        try {
-          const fresh = await store.authenticate(input, path === '/api/signup');
-          if (session) store.logout(session);
-          setSession(fresh);
-          return json(200, { ok: true });
-        } finally {
-          authenticating--;
-        }
+        await authenticate(req, session, path === '/api/signup', setSession);
+        return json(200, { ok: true });
       }
       if (post && path === '/api/logout') {
         store.logout(session);
@@ -136,25 +185,7 @@ export function server(ledger: Ledger, external?: string) {
       if (!post && (path === '/api/workspace' || path === '/api/session')) {
         return json(200, { ...store.workspace(id), sac, settlementHash, origin });
       }
-      if (post) {
-        const input = await body(req);
-        const client = /^\/api\/clients(?:\/([a-f0-9]{32}))?$/.exec(path);
-        const draft = /^\/api\/drafts(?:\/([a-f0-9]{32}))?$/.exec(path);
-        const issue = /^\/api\/issue\/([a-f0-9]{32})$/.exec(path);
-        if (path === '/api/profile') return json(200, store.saveProfile(id, input));
-        if (path === '/api/acknowledge') return json(200, store.acknowledge(id, input));
-        if (client) return json(200, store.saveClient(id, input, client[1]));
-        if (draft) return json(200, store.saveDraft(id, input, draft[1]));
-        if (issue) return json(200, await ledger.issue(id, issue[1], input.version));
-        if (path === '/api/settlement') {
-          await ledger.connect(id, input);
-          return json(200, { ok: true });
-        }
-        if (path === '/api/refresh') {
-          await ledger.refresh(id, assetCode(input.asset));
-          return json(200, { ok: true });
-        }
-      }
+      if (post && await handleMerchantPost(path, id, await body(req), ledger, json)) return;
       json(404, { error: 'Not found.' });
     } catch (error) {
       if (error instanceof Problem) return json(error.status, { error: error.message });

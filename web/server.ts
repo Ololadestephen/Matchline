@@ -67,6 +67,76 @@ export function staticAssets() {
   ]);
 }
 
+const pagePaths = new Set(['/', '/welcome', '/demo', '/receipts']);
+
+async function handleGet(
+  url: URL,
+  res: ServerResponse,
+  service: Service,
+  role: 'merchant' | 'public',
+  publicOrigin: string,
+  staticFiles: Map<string, URL>,
+  index: URL,
+): Promise<boolean> {
+  const path = url.pathname;
+  const staticFile = staticFiles.get(path);
+  if (staticFile && url.search === '') {
+    await sendFile(res, staticFile, contentType(path));
+    return true;
+  }
+  const invoicePath = /^\/(?:pay|receipt)\/(0|[1-9][0-9]{0,19})$/.test(path);
+  if (url.search === '' && (pagePaths.has(path) || invoicePath)) {
+    await sendFile(res, index, 'text/html; charset=utf-8', { __MODE__: role, __SHARE__: publicOrigin });
+    return true;
+  }
+  const match = /^\/api\/invoices(?:\/(0|[1-9]\d{0,19}))?$/.exec(path);
+  if (!match) return false;
+  const scope = match[1] ?? (role === 'merchant' && !url.searchParams.has('demo') ? 'merchant' : 'demo');
+  if (url.searchParams.has('check')) await service.refresh(true).catch(() => {});
+  else void service.refresh().catch(() => {});
+  let view = service.view(scope);
+  if (match[1] && view.invoices.length === 0 && view.checking) {
+    await service.refresh().catch(() => {});
+    view = service.view(scope);
+  }
+  if (match[1] && view.invoices.length === 0) json(res, 404, { error: 'Not found' });
+  else json(res, 200, view);
+  return true;
+}
+
+function isBadInvoiceError(err: unknown, message: string) {
+  return (
+    message === 'Invalid invoice' ||
+    message.startsWith('Enter a positive amount') ||
+    message.startsWith('Amount outside') ||
+    message.startsWith('Use a label') ||
+    message === 'Request body too large' ||
+    err instanceof SyntaxError
+  );
+}
+
+async function handleCreateInvoice(req: IncomingMessage, url: URL, res: ServerResponse, service: Service, role: 'merchant' | 'public') {
+  const validPost = role === 'merchant' &&
+    url.search === '' &&
+    req.headers.origin === `http://${req.headers.host}` &&
+    req.headers['content-type'] === 'application/json' &&
+    req.headers.authorization === undefined &&
+    req.headers.cookie === undefined;
+  if (!validPost) return json(res, 403, { error: 'Forbidden' });
+  try {
+    const body: unknown = JSON.parse(await readBody(req, 2048));
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) throw Error('Invalid invoice');
+    const { label, amount } = body as Record<string, unknown>;
+    if (typeof label !== 'string' || typeof amount !== 'string') throw Error('Invalid invoice');
+    return json(res, 201, await service.create(label, amount));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '';
+    if (message === 'Label already exists') return json(res, 409, { error: 'Label already exists' });
+    if (isBadInvoiceError(err, message)) return json(res, 400, { error: 'Invalid invoice' });
+    return json(res, 503, { error: 'Synchronization unavailable' });
+  }
+}
+
 export function app(service: Service, role: 'merchant' | 'public', publicOrigin: string) {
   const staticFiles = staticAssets();
   const index = new URL('./public/index.html', import.meta.url);
@@ -75,66 +145,10 @@ export function app(service: Service, role: 'merchant' | 'public', publicOrigin:
     try {
       if (!validHost(req) || !req.url) return json(res, 404, { error: 'Not found' });
       const url = new URL(req.url, `http://${req.headers.host}`);
-      const path = url.pathname;
-
-      if (req.method === 'GET') {
-        const staticFile = staticFiles.get(path);
-        if (staticFile && url.search === '') return await sendFile(res, staticFile, contentType(path));
-
-        const invoicePath = /^\/(?:pay|receipt)\/(0|[1-9][0-9]{0,19})$/.test(path);
-        if (url.search === '' && (path === '/' || path === '/welcome' || path === '/demo' || path === '/receipts' || invoicePath)) {
-          return await sendFile(res, index, 'text/html; charset=utf-8', { __MODE__: role, __SHARE__: publicOrigin });
-        }
-
-        const match = /^\/api\/invoices(?:\/(0|[1-9]\d{0,19}))?$/.exec(path);
-        if (match) {
-          const scope = match[1] ?? (role === 'merchant' && !url.searchParams.has('demo') ? 'merchant' : 'demo');
-          if (url.searchParams.has('check')) await service.refresh(true).catch(() => {});
-          else void service.refresh().catch(() => {});
-          let view = service.view(scope);
-          if (match[1] && view.invoices.length === 0 && view.checking) {
-            await service.refresh().catch(() => {});
-            view = service.view(scope);
-          }
-          if (match[1] && view.invoices.length === 0) return json(res, 404, { error: 'Not found' });
-          return json(res, 200, view);
-        }
+      if (req.method === 'GET' && await handleGet(url, res, service, role, publicOrigin, staticFiles, index)) return;
+      if (req.method === 'POST' && url.pathname === '/api/invoices') {
+        return await handleCreateInvoice(req, url, res, service, role);
       }
-
-      if (req.method === 'POST' && path === '/api/invoices') {
-        if (role !== 'merchant') return json(res, 403, { error: 'Forbidden' });
-        if (
-          url.search !== '' ||
-          req.headers.origin !== `http://${req.headers.host}` ||
-          req.headers['content-type'] !== 'application/json' ||
-          req.headers.authorization !== undefined ||
-          req.headers.cookie !== undefined
-        ) {
-          return json(res, 403, { error: 'Forbidden' });
-        }
-        try {
-          const body: unknown = JSON.parse(await readBody(req, 2048));
-          if (typeof body !== 'object' || body === null || Array.isArray(body)) throw Error('Invalid invoice');
-          const { label, amount } = body as Record<string, unknown>;
-          if (typeof label !== 'string' || typeof amount !== 'string') throw Error('Invalid invoice');
-          return json(res, 201, await service.create(label, amount));
-        } catch (err) {
-          const message = err instanceof Error ? err.message : '';
-          if (message === 'Label already exists') return json(res, 409, { error: 'Label already exists' });
-          if (
-            message === 'Invalid invoice' ||
-            message.startsWith('Enter a positive amount') ||
-            message.startsWith('Amount outside') ||
-            message.startsWith('Use a label') ||
-            message === 'Request body too large' ||
-            err instanceof SyntaxError
-          ) {
-            return json(res, 400, { error: 'Invalid invoice' });
-          }
-          return json(res, 503, { error: 'Synchronization unavailable' });
-        }
-      }
-
       return json(res, 404, { error: 'Not found' });
     } catch {
       return json(res, 500, { error: 'Internal error' });

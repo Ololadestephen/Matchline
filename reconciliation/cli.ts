@@ -23,6 +23,14 @@ function print(snapshot: Snapshot, scan?: Awaited<ReturnType<typeof sync>>) {
   );
 }
 
+function readJson<T>(path: string): T {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as T;
+  } catch {
+    throw Error(`Could not parse JSON file: ${path}`);
+  }
+}
+
 async function run() {
   const [command, file = 'matchline.sqlite', pairPath, extraPath, ...rest] = process.argv.slice(2);
   assert.ok(
@@ -33,9 +41,9 @@ async function run() {
     print(savedSnapshot(file));
     return;
   }
-  const pair: Pair = pairPath ? JSON.parse(readFileSync(pairPath, 'utf8')) : demoPair;
+  const pair: Pair = pairPath ? readJson<Pair>(pairPath) : demoPair;
   const extra: { C: Extra; anchor: Anchor } | undefined = extraPath
-    ? JSON.parse(readFileSync(extraPath, 'utf8'))
+    ? readJson<{ C: Extra; anchor: Anchor }>(extraPath)
     : pairPath
       ? undefined
       : demoC;
@@ -50,7 +58,7 @@ async function run() {
       scan = await sync(store, { replay: command === 'replay', initialAnchor: extra?.anchor });
     } catch (err) {
       process.exitCode = 1;
-      if (!store.point().error) console.error(err instanceof Error ? err.message : 'Synchronization failed');
+      if (!store.point().error) process.stderr.write(`${err instanceof Error ? err.message : 'Synchronization failed'}\n`);
     }
     print(store.snapshot(), scan);
   } finally {
@@ -59,6 +67,6 @@ async function run() {
 }
 
 run().catch(err => {
-  console.error(err instanceof Error ? err.message : 'Reconciliation failed');
+  process.stderr.write(`${err instanceof Error ? err.message : 'Reconciliation failed'}\n`);
   process.exitCode = 1;
 });

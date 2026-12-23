@@ -12,7 +12,7 @@ import {
 // in evidence/settlement.json and evidence/usdc-payments.json.
 const [xlmMerchant] = settlement.merchants;
 const [xlmA, xlmB] = xlmMerchant.invoices;
-const [usdcA, usdcB, usdcC] = usdcProof.invoices;
+const [, usdcB, usdcC] = usdcProof.invoices;
 const [usdcPayB, usdcPayC1, usdcPayC2] = usdcProof.transfers;
 
 const esc = (text: unknown) => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);

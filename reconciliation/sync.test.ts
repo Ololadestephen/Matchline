@@ -140,7 +140,7 @@ test('paginates by cursor without bounds, filters out-of-cutoff events, and cach
     event.id = eventId(tip + 1);
   });
   harness.state.pageLatestLedger = tip + 1;
-  harness.state.eventHandler = (params, call) => {
+  harness.state.eventHandler = (_params, call) => {
     if (call === 1) {
       return {
         events: [first],

@@ -1,24 +1,15 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { parseAmount } from '../reconciliation/amount.ts';
-import { totals } from '../reconciliation/domain.ts';
+import { totals, type AssetCode } from '../reconciliation/domain.ts';
 import { assets } from './public/assets.js';
 import { billingAddress, validateExtras, validateProfile } from './branding.ts';
+import { Problem, requireValue } from './errors.ts';
 
-export class Problem extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
-export function requireValue(value: unknown, message: string, status = 400): asserts value {
-  if (!value) throw new Problem(status, message);
-}
+export { Problem, requireValue };
+export type { AssetCode };
 
 export type Input = Record<string, unknown>;
-export type AssetCode = keyof typeof assets;
 export function assetCode(value: unknown = 'XLM'): AssetCode {
   requireValue(value === 'XLM' || value === 'USDC', 'Select XLM or USDC on Stellar testnet.');
   return value;
