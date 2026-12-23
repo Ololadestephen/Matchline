@@ -1,8 +1,8 @@
 # Matchline — Agent Handoff
 
 **Date:** 2026-12-23
-**Repository:** `/Users/apple/Desktop/Matchline` (local clone of `https://github.com/Ololadestephen/Matchline`, private)
-**Branch:** `main`, **7 commits ahead of `origin/main`** — nothing is pushed.
+**Repository:** `/Users/apple/Desktop/Matchline` (local clone of `https://github.com/Ololadestephen/Matchline`, currently private)
+**Branch:** `main`, **10 commits ahead of `origin/main`** (after this handoff/submission update) — nothing is pushed.
 **Product:** Multi-merchant invoicing and accounts receivable on Stellar **testnet**. Promise: "Know who paid. See who owes you."
 
 This document lets an agent resume work without re-deriving context. Read `AGENTS.md`, `PLAN.md`, `DESIGN.md`, `KICKOFF.md`, `README.md` first — they carry the hard rules.
@@ -18,23 +18,26 @@ This document lets an agent resume work without re-deriving context. Read `AGENT
 
 ## Parallel workstream — do not touch
 
-Another agent works on the **optional AI layer** in a separate git worktree:
+Another agent owns the **optional AI layer** in a separate git worktree:
 
 - Worktree: `/Users/apple/.codex/worktrees/matchline-ai/Matchline`
 - Branch: `feature/matchline-ai`
-- Specification: `AI_ROADMAP.md` (committed at `301c623` on main)
+- Specification: `AI_ROADMAP.md` (committed at `301c623` on `main`)
+- Status (per Stephen): includes live Nebius invoice generation, AI-written payment reminders across 5 writing tones, financial validation and spending controls, and 118 passing automated tests.
 
-Keep your changes on `main` in `/Users/apple/Desktop/Matchline`. Do not merge, absorb, or revert the AI worktree. When it matures, review its financial/privacy boundaries before any merge.
+Keep your changes on `main` in `/Users/apple/Desktop/Matchline`. Do not touch, merge, absorb, or revert the AI worktree. Keep it separate while preparing the hackathon submission; preserve everything built there for review before any future merge.
 
-## What exists today (all verified)
+## What exists today (all verified locally)
 
 - Multi-merchant auth + isolated SQLite workspaces (`platform/store.ts`, `platform/http.ts`, `platform/ledger.ts`).
 - Client directory with saved private billing addresses and per-client profiles (`platform/public/clients.js`, `clients.css`, `platform/clients.test.ts`).
 - Invoice editor, drafts, itemized lines, discounts/taxes, PDF, branding (`branding.*`), deterministic copy-only reminders (`activity.js`).
 - **CAP-84/W-address per invoice** → deterministic payment attribution. XLM + experimental Circle testnet USDC.
 - Soroban settlement receivers: per-asset, fixed owner, verified server-side (`ledger.connect`), stale-checkpoint gating.
-- **Guided Settlement experience** (commit `a400e04`): 5-step rail — Connect Varial → Choose asset → Review setup → Receive payments → Collect payments. Read-only receiver balance check (`receiverBalance` in `stellar.js`), stale-state blocking, wrong-owner/network rejection, pending-transaction recovery via `navigator.locks` + localStorage hash, CLI/WASM details under "Advanced details" only.
-- Real testnet proof already on record: 3 equal 5-USDC invoices, partial payments, restart/replay dedup, fixed-owner payout, evidence in `evidence/` + `README.md`.
+- **Guided Settlement experience** (`a400e04`): 5-step rail — Connect Varial → Choose asset → Review setup → Receive payments → Collect payments. Read-only receiver balance check (`receiverBalance` in `stellar.js`), stale-state blocking, wrong-owner/network rejection, pending-transaction recovery via `navigator.locks` + localStorage hash, CLI/WASM details under "Advanced details" only.
+- **Polished Receipt & Checkout Proof experience** (`b6625dd`): shared `receiptCard`, `invoiceProofSection`, `checkoutProofAside`, `unmatchedCard`, and searchable/filterable `#receipts` page (`platform/public/receipts.js`, `receipts.css`, `platform/receipts.test.ts`). Plain-language attribution (who paid, what was paid, against which invoice ID, Stellar Expert link, expandable copyable CAP-84 proof), CSP-safe SVG partial-payment progress bar, verified paid/overpaid checkout aside without duplicate-payment prompts, honest stale/pending/awaiting states, and separated wrong-asset unmatched deposit cards.
+- **Updated `SUBMISSION.md`**: leads with the full multi-merchant platform (`npm start`), documents `-- --offline` vs live RPC verification explicitly, and aligns the verification record with current `main` (92 passing tests).
+- Real testnet proof already on record (Dec 14–15, CLI-signed): A/B/C XLM proof, two-merchant XLM settlement, and 3 equal 5-USDC invoices with partial payments, restart/replay dedup, and fixed-owner payout in `evidence/` + `README.md`.
 
 ## Key files
 
@@ -44,43 +47,46 @@ Keep your changes on `main` in `/Users/apple/Desktop/Matchline`. Do not merge, a
 | Frontend shell | `platform/public/app.js`, `index.html`, `design.css`, `workspace.css`, `theme.js` |
 | Wallet (browser signing) | `platform/public/wallet.js`, `stellar.js`, `assets.js` |
 | Settlement UI | `platform/public/settlement.js`, `settlement.css` |
+| Receipts & proof UI | `platform/public/receipts.js`, `receipts.css` |
 | Other UI modules | `overview.js`, `activity.js`, `clients.js`, `branding.js`, `pdf.js` |
-| Tests | `platform/*.test.ts` incl. `settlement.test.ts`, `wallet.test.ts`, `ledger.test.ts`, `http.test.ts` |
-| Browser QA (git-ignored) | `target/qa/guided-settlement.mjs` (offline fixtures), older `*.mjs` scripts |
-| Evidence | `evidence/` (settlement.json etc.), `README.md` testnet walkthrough |
+| Tests | `platform/*.test.ts` incl. `receipts.test.ts`, `settlement.test.ts`, `wallet.test.ts`, `ledger.test.ts`, `http.test.ts` |
+| Browser QA (git-ignored) | `target/qa/guided-settlement.mjs`, `target/qa/receipt-proof.mjs`, `target/qa/workspace-sweep.mjs` |
+| Submission & evidence | `SUBMISSION.md`, `README.md`, `evidence/` (`settlement.json`, `usdc-payments.json`, `usdc-payout.json`, etc.) |
 
 ## Commands
 
 ```sh
-npm run check          # typecheck + syntax + full test suite — run before every commit
-node --test platform/settlement.test.ts platform/wallet.test.ts   # focused wallet/settlement tests
-node target/qa/guided-settlement.mjs   # fully offline browser QA at 320–1440px, light+dark
-npm start              # local server on :4175 (needs .env / local config per README)
-npm run verify:settlement / verify:usdc / verify:receipts   # live testnet verification scripts (require approval)
+npm run check          # typecheck + syntax + full 92-test suite — run before every commit
+cargo test --workspace --locked --offline   # both Soroban contract unit tests
+node --test platform/receipts.test.ts platform/settlement.test.ts platform/wallet.test.ts
+node target/qa/receipt-proof.mjs       # offline receipt/checkout proof QA (320-1440px, light+dark)
+node target/qa/guided-settlement.mjs   # offline guided settlement QA (320-1440px, light+dark)
+node target/qa/workspace-sweep.mjs     # offline 7-view workspace sweep (320-1440px, light+dark)
+npm start              # local server on :4175
+npm run verify:receipts -- --offline   # offline evidence check (explicit --offline required)
+npm run verify:settlement -- --offline # offline settlement evidence check
+npm run verify:usdc -- --offline       # offline USDC payments + payout check
 ```
 
-QA notes: `target/qa/guided-settlement.mjs` serves an in-memory `Platform` + intercepts all `/api/*`, RPC and wallet calls with labeled fixtures from `evidence/settlement.json`. It aborts/records any non-loopback request — never let it `continue()` to real RPC. Chrome path: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, `playwright-core` already installed.
+QA notes: All three Playwright QA scripts serve an in-memory `Platform` + intercept `/api/*` (and RPC/wallet where applicable) with labeled offline fixtures from `evidence/`. They abort and fail on any non-loopback request. Chrome path: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, `playwright-core` already installed.
 
-## Verified state (as of `a400e04`)
+## Verified state
 
-- `npm run check` green; `git diff --check` clean.
-- Browser QA green: setup→connect→review→cancel, ready state, exact 7-decimal balance pre-connect, asset switching, collection review + declined signing, stale blocking + asset-scoped refresh, wrong owner/network, pending recovery, advanced details keyboard access, payout history, dark mode, 320/390/768/1120/1440px. Zero console errors, zero horizontal overflow.
-- Screenshots: `target/qa/guided-{setup-1440,ready-390,review-1440,dark-390,stale-320}.png`.
+- `npm run check` green (**92/92 tests** + `tsc --noEmit` + JS syntax checks); `git diff --check` clean.
+- `cargo test --workspace --locked --offline` green (both contracts).
+- Offline evidence checks green: `verify:receipts -- --offline`, `verify:settlement -- --offline`, `verify:usdc -- --offline`. (They do not auto-fallback from live RPC; live RPC retention for Dec 14–15 ledgers is unverified and likely expired past testnet's ~7-day window.)
+- Offline browser QA green:
+  - `target/qa/receipt-proof.mjs` — paid, partial, awaiting, pending, stale + refresh, overpaid, `#receipts` filters, unmatched wrong-asset, `#invoice/:key`, `#client/:id/payments` across 320–1440px, light + dark. Screenshots: `target/qa/receipt-checkout-{paid-1440,paid-dark-390,partial-1440,partial-390,stale-320}.png`, `target/qa/receipts-page-{1440,dark-390}.png`.
+  - `target/qa/guided-settlement.mjs` — setup, ready, balance check, collection review, stale, wrong owner/network, pending, advanced details, dark mode across 320–1440px.
+  - `target/qa/workspace-sweep.mjs` — 70 viewports (`overview`, `invoices`, `clients`, `client-profile`, `activity`, `new-draft`, `profile` × 5 widths × light + dark), zero console/CSP errors, zero overflow/clipping. Screenshots: `target/qa/sweep-{overview-dark-390,invoices-dark-390,clients-dark-390,activity-dark-390,activity-light-320}.png`.
 
-## Known gaps / not verified
+## Submission readiness gaps (require Stephen's approval)
 
-- **Live Varial signing was never exercised** — browser QA uses an offline stub. Extension compatibility with Protocol-30 XDR is assumed, not proven end-to-end.
-- Hosted deploy `https://matchline.heclab.xyz` runs release `559c007` — **7 local commits behind**. Push/deploy requires Stephen's approval.
-- Circle faucet path was one-off; USDC acquisition used a strict-receive path payment. Documented in README/evidence.
-- Settlement UI is merchant-facing polish; checkout (`/pay/`) still uses the older plain `.wallet` panel by design.
-
-## Suggested next work (priority order)
-
-1. **Receipt experience polish** — receipts are the public proof surface; make "what was paid, by whom, against which invoice, independently verifiable" as clear as the new Settlement flow. Keep evidence honest (confirmed vs pending vs stale vs historical).
-2. **Checkout/merchant mobile + dark QA sweep** for the remaining pages (overview, clients, invoices, activity) at the same 5 widths.
-3. **Prepare a release**: review the 7 unpushed commits, get approval, push + redeploy, then re-verify hosted flow (`target/qa/hosted-flow.mjs` exists as reference).
-4. **Live Varial verification** on testnet — needs explicit approval; it is the one unproven link in the browser wallet path.
-5. **AI merge review** once `feature/matchline-ai` reports done — check contracts, budget accounting, privacy projectors, reminder revision checks before integrating.
+1. **Repository visibility & push:** Repo is currently private and `main` is ahead of `origin/main`. Public licensed source is required for DoraHacks submission before **Dec 29, 2026 20:00 UTC / 21:00 WAT**.
+2. **Hosted deployment drift:** `https://matchline.heclab.xyz` still runs release `559c007` (behind `main`). Push + redeploy + hosted verification (`target/qa/hosted-flow.mjs` as reference) requires approval.
+3. **Live Varial testnet verification:** Browser signing has only been exercised against an offline stub. Testing a real Varial signature on Protocol-30 W-address XDR (or confirming any incompatibility) requires approval.
+4. **Fresh live testnet proof near release:** Recorded captures are from Dec 14–15; testnet RPC retention is ~7 days (`getHealth`). Running one fresh authorized testnet proof close to Dec 27–28 keeps live `verify:*` commands valid through judging.
+5. **AI branch merge decision:** Keep `feature/matchline-ai` separate while finalizing submission; audit contracts, budget accounting, privacy projectors, and reminder revision checks before any future merge.
 
 ## Environment
 
