@@ -11,9 +11,9 @@ npm ci --ignore-scripts
 npm start
 ```
 
-Open [Matchline](http://127.0.0.1:4175/). The links below point to your local machine, not a hosted service. A fresh platform starts with an empty SQLite workspace (`merchants.sqlite`).
+Open [Matchline](http://127.0.0.1:4175/) (or jump straight into the [one-click interactive demo](http://127.0.0.1:4175/demo) with no signup). The links below point to your local machine; the hosted deployment is at [https://matchline.heclab.xyz/demo](https://matchline.heclab.xyz/demo). A fresh platform starts with an empty SQLite workspace (`merchants.sqlite`).
 
-1. **Landing & recorded proof:** Inspect the recorded equal-amount example on the landing page (`5 XLM` awaiting vs `5 XLM` paid in ledger `6260414`), including its direct Stellar Expert transaction link.
+1. **One-click judge demo (no account needed):** Open `/demo` (or click **Explore interactive demo** on the landing page) to browse a read-only workspace populated strictly from real recorded Stellar testnet proofs across both **XLM** and **USDC**: Overview charts & CSV export, equal-amount 5 XLM invoices A (Awaiting) vs B (Paid), multi-installment 3 + 2 USDC receipts, Clients, searchable Receipts, Activity reminders, Guided Settlement payout history, and live read-only client checkouts (`/demo/pay/...`).
 2. **Create a workspace (no wallet required):** Choose **Create a workspace** to set a business name, username and password. Add clients (with private emails and optional saved billing addresses) and draft itemized invoices in **test XLM** or **experimental test USDC** with live totals, discounts, tax, terms, branding and client-safe PDF export.
 3. **Guided Settlement setup:** Open **Settlement** to walk through the 5-step rail (Connect Varial → Choose asset → Review setup → Receive payments → Collect payments), inspect read-only receiver balances, or expand **Advanced details** for the verified Stellar CLI deployment and collection flow. Each asset uses its own permanent, fixed-owner Soroban receiver verified by pinned WASM SHA-256.
 4. **Private checkout & verifiable receipts:** Issue a draft to lock its contents and get a private `/pay/<token>` checkout link. Paid, partial and overpaid checkouts surface plain-language attribution (*who paid, what was paid, against which invoice ID*), progress bars for partial payments, honest stale/pending states, and an expandable **Verify on Stellar** section with copyable W-address, decoded `to_muxed_id`, receiver contract, asset contract, transaction hash, event ID and Stellar Expert link.
@@ -52,9 +52,9 @@ Three equal 5 test USDC invoices shared one receiver ([`CASUMMAMPIL4BYZJ7HEGPCRG
 
 ## Verification record
 
-Checked locally on `main` at revision `b6625dd` (offline suite, no new testnet writes or wallet signing):
+Checked locally on `main` (offline suite, no new testnet writes or wallet signing):
 
-- **`npm run check`:** Passed TypeScript (`tsc --noEmit`), browser script syntax checks (`app.js`, `wallet.js`, `settlement.js`, `receipts.js`, `web/public/app.js`), and **92 passing automated tests** across reconciliation, storage, HTTP tenant isolation, multi-asset ledger accounting, branding/PDF totals, overview/aging/CSV, clients, activity/reminders, wallet simulations, guided settlement, and receipt/checkout proof rendering.
+- **`npm run check`:** Passed TypeScript (`tsc --noEmit`), browser script syntax checks (`app.js`, `wallet.js`, `settlement.js`, `receipts.js`, `web/public/app.js`), and **96 passing automated tests** across reconciliation, storage, HTTP tenant isolation, read-only judge demo routes, multi-asset ledger accounting, branding/PDF totals, overview/aging/CSV, clients, activity/reminders, wallet simulations, guided settlement, and receipt/checkout proof rendering.
 - **`cargo test --workspace --locked --offline`:** Both Soroban contract unit tests passed (`matchline_receiver` muxed transfer + `matchline_settlement` owner-only collection and unauthorized caller rejection).
 - **Offline evidence verifiers:** `npm run verify:receipts -- --offline`, `npm run verify:settlement -- --offline`, and `npm run verify:usdc -- --offline` all passed against the retained Dec 14–15 captures. Current live RPC retention for those ledgers was not re-tested.
 - **Offline browser QA (320–1440px, light and dark mode):** Playwright fixture walkthroughs verified guided settlement, receipt and checkout proof (paid, partial, awaiting, pending, stale, overpaid, `#receipts` filters and wrong-asset unmatched deposits), and all workspace views (`overview`, `invoices`, `clients`, `client/:id`, `activity`, `new`, `profile`) with zero console/CSP errors, zero horizontal overflow and zero clipped identifiers.

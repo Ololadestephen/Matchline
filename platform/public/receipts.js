@@ -146,7 +146,8 @@ export function invoiceProofSection(bill, merchant, { payment = false, pending =
   if (!bill.issued) return '';
   const { esc, money, icon, number } = helpers;
   const asset = assetOf(bill);
-  const delayed = Boolean(merchant?.receiver && stale(merchant));
+  const delayed = Boolean(merchant?.receiver && !merchant?.historical && stale(merchant));
+  const historical = Boolean(merchant?.historical);
   const payments = bill.payments ?? [];
   const ref = number(bill);
   const paid = bill.outstandingStroops === '0';
@@ -187,7 +188,7 @@ export function invoiceProofSection(bill, merchant, { payment = false, pending =
   const payerTitle = payers.length === 1 ? payers[0] : '';
 
   let bannerClass = 'is-confirmed';
-  let stateLabel = delayed ? 'Last verified · Tracking delayed' : 'Confirmed on Stellar testnet';
+  let stateLabel = delayed ? 'Last verified · Tracking delayed' : historical ? 'Recorded testnet proof' : 'Confirmed on Stellar testnet';
   let stateClass = delayed ? 'is-stale' : 'is-confirmed';
   let headline = `Paid in full · ${money(bill.receivedStroops, asset)}`;
   let explanation = `Matched ${ref} by its Stellar invoice ID (${bill.id}) across ${plural(payments.length, 'confirmed transfer')} — not by amount or memo.`;
@@ -244,7 +245,8 @@ export function checkoutProofAside(bill, merchant, { stale = delayedCheck }, hel
   const { esc, money, icon, code, number } = helpers;
   const asset = assetOf(bill);
   const spec = assets[asset] ?? assets.XLM;
-  const delayed = Boolean(merchant?.receiver && stale(merchant));
+  const delayed = Boolean(merchant?.receiver && !merchant?.historical && stale(merchant));
+  const historical = Boolean(merchant?.historical);
   const overpaid = BigInt(bill.overpaidStroops || '0') > 0n;
   const payments = bill.payments ?? [];
   const latest = payments.at(-1);
@@ -253,7 +255,7 @@ export function checkoutProofAside(bill, merchant, { stale = delayedCheck }, hel
   const payerText = payers.length === 1 ? shortId(payers[0]) : payers.length > 1 ? `${payers.length} payers` : 'Verified on ledger';
 
   return `<section class="proof-aside ${overpaid ? 'is-overpaid' : 'is-confirmed'}" aria-label="Payment verification summary">
-    <span class="proof-kicker">Stellar testnet · ${esc(asset)} · ${overpaid ? 'Overpaid' : 'Verified receipt'}</span>
+    <span class="proof-kicker">Stellar testnet · ${esc(asset)} · ${overpaid ? 'Overpaid' : historical ? 'Recorded receipt' : 'Verified receipt'}</span>
     <h2>${overpaid ? 'Excess received' : 'Paid in full'}</h2>
     <p>${overpaid
       ? `${esc(money(bill.receivedStroops, asset))} was confirmed against ${esc(money(bill.dueStroops, asset))} due. Do not send another payment.`

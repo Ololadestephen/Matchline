@@ -53,9 +53,10 @@ export function clientResults(state, helpers, query = '', filter = 'All clients'
 
 export function clientDirectory(state, helpers) {
   const { heading, icon, link, searchBox, empty } = helpers;
+  const addAction = state.demo ? '' : link('client', `${icon('plus')}Add client`);
   if (!state.clients.length) return `${heading('Clients', '')}<div id="results">${empty('Keep your clients together',
-    'Create a client to track invoices, payments and reminders in one place.', link('client', `${icon('plus')}Add client`))}</div>`;
-  return `${heading('Clients', link('client', `${icon('plus')}Add client`))}
+    'Create a client to track invoices, payments and reminders in one place.', addAction)}</div>`;
+  return `${heading('Clients', addAction)}
     <div class="client-register"><div class="filters">${searchBox('Search by name or email')}
       <select id="client-filter" aria-label="Filter clients">${['All clients', 'Outstanding', 'Overdue'].map(v => `<option>${v}</option>`).join('')}</select></div>
       <div class="stack list" id="results">${clientResults(state, helpers)}</div></div>`;
@@ -118,7 +119,7 @@ export function clientProfile(state, client, tab, helpers) {
   };
   return `${back('clients', 'Clients')}
     <div class="client-heading"><div class="client-title">${avatar(client.name)}<h1>${esc(client.name)}</h1></div>
-      <div class="actions"><a class="btn secondary" href="#client/${id}/edit">${icon('profile')}Edit client</a>${link(`new/${id}`, `${icon('plus')}New invoice`)}</div></div>
+      ${state.demo ? '' : `<div class="actions"><a class="btn secondary" href="#client/${id}/edit">${icon('profile')}Edit client</a>${link(`new/${id}`, `${icon('plus')}New invoice`)}</div>`}</div>
     <div class="client-account">
       <div class="client-contact">
         <h3>Private contact</h3>

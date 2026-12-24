@@ -4,7 +4,7 @@
 
 Matchline is a multi-merchant invoicing and accounts-receivable platform for **Stellar testnet**. Every issued invoice gets its own [CAP-84](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md) W-address pointing to the merchant's shared per-asset receiver contract, so transfers reconcile deterministically by 64-bit invoice ID (`to_muxed_id`) — no memos and no amount guessing.
 
-[Live testnet deployment](https://matchline.heclab.xyz) · [Hackathon submission walkthrough](SUBMISSION.md) · [Deployment guide](deploy/README.md) · [MIT license](LICENSE)
+[Live testnet deployment](https://matchline.heclab.xyz) · [One-click judge demo](https://matchline.heclab.xyz/demo) · [Hackathon submission walkthrough](SUBMISSION.md) · [Deployment guide](deploy/README.md) · [MIT license](LICENSE)
 
 > **Stellar testnet only.** No real funds, no production custody, and no secret keys in the UI or server. The platform's fixed-owner settlement receivers are testnet-tested, not audited for production. The separate historical demo receiver (`npm run demo`) is permanently non-withdrawable.
 
@@ -25,12 +25,12 @@ npm ci --ignore-scripts
 npm start
 ```
 
-Open `http://127.0.0.1:4175/`, create a workspace, add a client, and draft an invoice (no wallet required until issuance).
+Open `http://127.0.0.1:4175/demo` to explore the full read-only workspace immediately (no account needed, built from real recorded Stellar testnet proofs), or open `http://127.0.0.1:4175/` to create your own workspace.
 
 | Command | Purpose |
 | --- | --- |
-| `npm start` | Multi-merchant platform (`merchants.sqlite`, starts empty) |
-| `npm run check` | TypeScript check, JS syntax checks, and **92 automated tests** |
+| `npm start` | Multi-merchant platform (`merchants.sqlite`, starts empty; `/demo` needs no account) |
+| `npm run check` | TypeScript check, JS syntax checks, and **96 automated tests** |
 | `npm run demo` | Original Dec 14 signed-out A/B/C replay (`matchline.sqlite`, ports 4175/4176) |
 | `npm run verify:settlement -- --offline` | Verify recorded two-merchant XLM settlement evidence |
 | `npm run verify:usdc -- --offline` | Verify recorded USDC payment, partial, replay & payout evidence |
@@ -103,7 +103,7 @@ Historical capture on non-withdrawable receiver [`CBWPUOOH7RZWNX55JLJ55AAEODPQLZ
 - **Protocol 30 / RPC v30 safe:** Never relies on removed legacy event flags; verifies every matching transfer's transaction hash via `getTransaction` (`SUCCESS`) and checks ledger hash anchors.
 - **Deterministic attribution:** Matches strictly on network, emitting SAC contract, base receiver C-address, invoice creation boundary, lossless positive stroop `BigInt`, and exact u64 `to_muxed_id` — never by amount alone.
 - **Atomic & fail-closed:** Commits raw event, allocation/rejection reason, invoice totals, and checkpoint together in SQLite. RPC failures, history gaps, or unverifiable receivers mark sync stale and pause issuance instead of skipping ledgers.
-- **Offline verification:** Run `npm run check` (92 tests) and `cargo test --workspace --locked --offline`.
+- **Offline verification:** Run `npm run check` (96 tests) and `cargo test --workspace --locked --offline`.
 
 ## Credits
 

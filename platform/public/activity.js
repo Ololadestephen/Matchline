@@ -17,7 +17,7 @@ function notices(state, stale = delayed) {
   const soon = new Date(now + 7 * 86400000).toISOString().slice(0, 10);
   const rows = [];
   for (const [asset, receiver] of Object.entries(receivers(state))) {
-    if (receiver?.receiver && stale(receiver)) {
+    if (receiver?.receiver && !receiver.historical && stale(receiver)) {
       rows.push({ id: `sync:${asset}:${receiver.ledger ?? 'start'}`, asset, priority: rank.delayed });
     }
   }
@@ -58,11 +58,12 @@ export function reminderText(state, b, { stale, money, number, overdue }) {
   if (!outstanding(b) || !state.origin || !b.token) return '';
   const asset = assetOf(b);
   const receiver = receivers(state)[asset];
-  if (!receiver?.receiver || stale(receiver)) return '';
+  if (!receiver?.receiver || (!receiver.historical && stale(receiver))) return '';
   const due = `${overdue(b) ? 'was' : 'is'} due on ${date(b.dueDate)}`;
+  const checkoutUrl = `${state.origin}${state.demo ? '/demo/pay/' : '/pay/'}${b.token}`;
   return `Hi ${b.customer},\n\nA reminder from ${b.profile?.name || state.merchant.name}: invoice ${number(b)} ${due}. ` +
     `The remaining balance is ${money(b.outstandingStroops, asset)} on Stellar testnet only. Do not send real funds.\n\n` +
-    `Private checkout: ${state.origin}/pay/${b.token}\n\nIf you’ve already paid, please check the receipt before paying again. Thank you!`;
+    `Private checkout: ${checkoutUrl}\n\nIf you’ve already paid, please check the receipt before paying again. Thank you!`;
 }
 
 export function reminder(state, b, helpers) {
@@ -115,7 +116,7 @@ function item(state, row, helpers) {
     description = `${amount(bill.receivedStroops)} of ${amount(bill.dueStroops)} received · Due ${date(bill.dueDate)}`;
     if (last) description += ` · ${bill.payments.length > 1 ? 'Last payment' : 'Confirmed'} ${esc(timestamp(last.time))}`;
     if (row.excess) description += '. Check the payer and transfer amounts against the invoice.';
-    if (!receiver?.receiver || stale(receiver)) description += ' · Last known balance';
+    if (!receiver?.receiver || (!receiver.historical && stale(receiver))) description += ' · Last known balance';
   } else if (event) {
     symbol = `<span class="tile tile-${payout ? 'b' : 'a'}">${icon(payout ? 'wallet' : 'search')}</span>`;
     title = payout ? `<a href="#settlement/${esc(asset)}">Owner payout${icon('next')}</a>` : 'Unmatched transfer';
@@ -144,7 +145,7 @@ function item(state, row, helpers) {
       <p class="subtle">${description}</p>
     </div>
     <div class="activity-value"><strong>${value}</strong>
-      ${!id ? '' : `<button type="button" class="activity-mark" data-${read ? 'unack' : 'ack'}="${esc(id)}">
+      ${!id || state.demo ? '' : `<button type="button" class="activity-mark" data-${read ? 'unack' : 'ack'}="${esc(id)}">
         ${read ? `${icon('check')}${review} · Undo` : review}</button>`}
     </div>
     ${evidence(bill?.payments ?? (event ? [event] : []), event?.sentAsset || asset, bill, payout, receiver, helpers)}
@@ -168,11 +169,14 @@ export function activity(state, helpers, tab = 'all') {
   const byDue = (a, b) => (a.bill?.dueDate || '').localeCompare(b.bill?.dueDate || '');
   visible.sort((a, b) => tab === 'reminders' ? byDue(a, b) :
     tab === 'payments' ? b.ledger - a.ledger : a.priority - b.priority || (a.unpaid && b.unpaid ? byDue(a, b) : b.ledger - a.ledger));
-  return `${heading('Activity', `<button type="button" class="btn secondary" data-action="read-all" ${unread ? '' : 'disabled'}>${icon('check')}Mark all read (${unread})</button>`)}
+  const readAllAction = state.demo ? '' : `<button type="button" class="btn secondary" data-action="read-all" ${unread ? '' : 'disabled'}>${icon('check')}Mark all read (${unread})</button>`;
+  return `${heading('Activity', readAllAction)}
     <div role="navigation" aria-label="Activity filters" class="activity-tabs">
       ${Object.entries(tabs).map(([key, [label, list]]) => `<a href="#activity${key === 'all' ? '' : '/' + key}" ${tab === key ? 'aria-current="page"' : ''}>${label} <span>${list.length}</span></a>`).join('')}
     </div>
-    <p class="subtle activity-hint">${tab === 'reminders' ?
+    <p class="subtle activity-hint">${state.demo ?
+      'Read-only demo snapshot of recorded Stellar testnet activity. Expand any row to verify its transfer or preview a client reminder.' :
+      tab === 'reminders' ?
       'Copy a private reminder for each client. Refresh delayed balances first. Matchline never sends messages.' :
       tab === 'payments' ? 'Payments are grouped by invoice. Expand a row to check each testnet transfer.' :
       'Marking an item read never changes a balance or removes it from Needs attention.'}</p>

@@ -143,7 +143,7 @@ export function overview(state, { esc, money, icon, number, avatar, overdue, hea
       ${[...assets].map(code => `<option value="${esc(code)}"${code === asset ? ' selected' : ''}>${esc(code)}</option>`).join('')}
     </select>
     ${issued.length ? `<button type="button" class="btn ghost" data-action="export" title="Export all issued ${esc(asset)} invoices">${icon('down')}Export CSV</button>` : ''}
-    ${link('new', `${icon('plus')}New invoice`)}
+    ${state.demo ? '' : link('new', `${icon('plus')}New invoice`)}
   </div>`;
   const more = (route, text) => `<a class="ov-more" href="#${route}">${text}${icon('arrow')}</a>`;
   const row = (route, name, detail, amount, caption = '') =>

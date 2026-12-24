@@ -47,8 +47,9 @@ export function merchantPanel({ view, source, review, pending, progress, message
   const asset = view.asset ?? 'XLM';
   const linked = Boolean(m.receiver);
   const owner = m.owner;
-  const delayed = linked && stale(m);
-  const stage = delayed && !pending && !review ? 4 : stageOf({ linked, source, review, pending, owner });
+  const isDemo = Boolean(view.demo);
+  const delayed = !isDemo && linked && stale(m);
+  const stage = isDemo ? 5 : delayed && !pending && !review ? 4 : stageOf({ linked, source, review, pending, owner });
   const busy = Boolean(progress);
   const issuer = assets[asset].issuer;
   const usdcNote = asset === 'USDC' && !review && !pending ? `<p class="flow-note">Add Circle’s test USDC to Varial to create an authorized trustline. Keep test XLM for network fees, and never send XLM to a USDC invoice.</p>` : '';
@@ -56,7 +57,7 @@ export function merchantPanel({ view, source, review, pending, progress, message
   const linkedBadge = a => {
     const r = a === asset ? m : view.receivers?.[a];
     if (!r?.receiver) return '';
-    return stale(r) ? '<span class="flow-stale-badge">Refresh needed</span>' : '<span class="flow-linked">Enabled</span>';
+    return !isDemo && stale(r) ? '<span class="flow-stale-badge">Refresh needed</span>' : '<span class="flow-linked">Enabled</span>';
   };
   const assetLinks = `<div class="flow-assets" role="navigation" aria-label="Settlement asset">
     ${Object.keys(assets).map(a => `<a href="#settlement/${a}" class="flow-asset ${a === asset ? 'selected' : ''}" ${a === asset ? 'aria-current="page"' : ''}>
@@ -68,7 +69,18 @@ export function merchantPanel({ view, source, review, pending, progress, message
   const anyLinked = Object.keys(assets).some(a => (a === asset ? m : view.receivers?.[a])?.receiver);
 
   let title, body;
-  if (pending) {
+  if (isDemo) {
+    const assetPayouts = (view.payouts ?? []).filter(p => currency(p) === asset);
+    const collected = assetPayouts.reduce((sum, p) => sum + BigInt(p.amount), 0n);
+    title = 'Recorded testnet settlement';
+    body = `<p class="flow-status"><span class="flow-live">${esc(asset)} receiver verified and settled on Stellar testnet.</span></p>
+      <p>Each currency uses its own permanent Soroban receiver tied to one fixed payout account. In this recorded snapshot, ${esc(xlm(collected.toString(), asset))} was collected to the owner while invoice receipts stayed intact.</p>
+      ${assetLinks}
+      <h3 class="flow-subhead">Fixed payout account</h3>
+      ${accountLine('Permanent payout account', owner, field)}
+      <p class="flow-note">This interactive demo is read-only. Create a free workspace to connect Varial or deploy your own Stellar testnet receiver.</p>
+      <div class="actions"><a class="btn primary" href="/#signup">Create your own workspace</a><a class="btn secondary" href="#invoices">Inspect demo invoices</a></div>`;
+  } else if (pending) {
     title = 'Awaiting confirmation';
     body = `<p>Check the original transaction before doing anything else. Do not send it again.</p>
       ${!busy ? button('check', 'Check transaction') : ''}
@@ -149,10 +161,11 @@ export function merchantPanel({ view, source, review, pending, progress, message
   }
 
   const phase = pending ? 'pending' : review ? 'review' : 'idle';
+  const label = isDemo ? 'Interactive demo · Recorded Stellar testnet evidence · read-only' : 'Varial · Experimental · Stellar testnet · no real funds';
   return `<section class="wallet settlement-flow" data-phase="${phase}"${busy ? ' data-progress' : ''} aria-label="Browser wallet">
     ${rail(stage, linked, esc, delayed)}
     <div class="flow-content">
-      <div><span class="wallet-label">Varial · Experimental · Stellar testnet · no real funds</span><h2 tabindex="-1">${esc(title)}</h2></div>
+      <div><span class="wallet-label">${label}</span><h2 tabindex="-1">${esc(title)}</h2></div>
       ${body}<p role="status" class="flow-message">${esc(progress || message || '')}</p>
     </div>
   </section>`;
@@ -169,7 +182,7 @@ function advanced(state, asset, m, delayed, { esc, code, cli, input }) {
       <div><dt>Workspace</dt><dd><code>${esc(m.id)}</code></dd></div>
       <div><dt>Settlement WASM SHA-256</dt><dd><code>${esc(state.settlementHash)}</code></dd></div>
     </dl>
-    ${m.receiver ? (delayed ? '<p class="subtle">Refresh payment tracking before using the CLI collection simulation.</p>' :
+    ${m.receiver ? (state.demo ? '' : delayed ? '<p class="subtle">Refresh payment tracking before using the CLI collection simulation.</p>' :
       `<details><summary>Collect with Stellar CLI instead</summary><p>Simulate with your merchant identity to see the available balance. To collect it, review the destination and change <code>--send=no</code> to <code>--send=yes</code> once. Collection does not change invoice receipts.</p>
       ${code(`${cli} contract invoke --network testnet --source merchant --id ${m.receiver} --send=no -- settle`, 'Copy simulation')}</details>`) :
     `<details><summary>Stellar CLI or existing receiver</summary>
@@ -195,7 +208,7 @@ export function settlementPage(state, asset, wallet, { heading, receiver, syncLi
   <div class="settlement">
     ${wallet.panel()}
     ${m.receiver ? syncLine(m) : ''}
-    ${wallet.unresolved() ? '' : advanced(state, asset, m, m.receiver ? stale(m) : false, { esc, code, cli, input })}
+    ${wallet.unresolved() ? '' : advanced(state, asset, m, !state.demo && m.receiver ? stale(m) : false, { esc, code, cli, input })}
     ${m.receiver ? `<section class="sheet payouts">
       <h2>Payout history</h2>
       <p class="subtle">Confirmed transfers from this receiver to your payout account since tracking began. This is not the available balance.</p>

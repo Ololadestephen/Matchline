@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { sac } from '../invoices.mjs';
 import { endpoint } from '../rpc.mjs';
 import { readBody, staticAssets } from '../web/server.ts';
+import { demoCheckout, demoWorkspace } from './demo.ts';
 import { Ledger, settlementHash } from './ledger.ts';
 import { Problem, assetCode, lifetime, requireValue, type Input } from './store.ts';
 
@@ -39,6 +40,7 @@ type JsonWriter = (status: number, data: unknown) => void;
 async function handlePublicGet(
   path: string,
   pathname: string,
+  origin: string,
   res: import('node:http').ServerResponse,
   ledger: Ledger,
   json: JsonWriter,
@@ -57,7 +59,7 @@ async function handlePublicGet(
     res.end('User-agent: *\nDisallow: /pay/\nDisallow: /api/\n');
     return true;
   }
-  if (pathname.startsWith('/pay/') || pathname.startsWith('/api/')) {
+  if (pathname.startsWith('/pay/') || pathname.startsWith('/demo/pay/') || pathname.startsWith('/api/')) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
   }
   const file = files.get(path);
@@ -66,9 +68,18 @@ async function handlePublicGet(
     res.end(await readFile(file));
     return true;
   }
-  if (pathname === '/' || /^\/pay\/[a-f0-9]{48}$/.test(pathname)) {
+  if (pathname === '/' || pathname === '/demo' || /^\/(?:pay\/[a-f0-9]{48}|demo\/pay\/[a-z0-9-]{4,32})$/.test(pathname)) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.end(await readFile(shell));
+    return true;
+  }
+  if (pathname === '/api/demo') {
+    json(200, demoWorkspace(origin));
+    return true;
+  }
+  const demoPay = /^\/api\/demo\/pay\/([a-z0-9-]{4,32})$/.exec(pathname);
+  if (demoPay) {
+    json(200, demoCheckout(demoPay[1]));
     return true;
   }
   const checkout = /^\/api\/pay\/([a-f0-9]{48})(\?check=1)?$/.exec(path);
@@ -163,7 +174,7 @@ export function server(ledger: Ledger, external?: string) {
       if (post) {
         requireValue(req.headers.origin === origin && req.headers['content-type'] === 'application/json',
           'Invalid request origin or format.', 403);
-      } else if (await handlePublicGet(path, pathname, res, ledger, json)) {
+      } else if (await handlePublicGet(path, pathname, origin, res, ledger, json)) {
         return;
       }
 
