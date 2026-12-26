@@ -122,10 +122,62 @@ function aging(ages, outstanding, format) {
     <p class="subtle">Days past due · Invoice counts in parentheses</p>`;
 }
 
+export function reconciliation(state, asset) {
+  const bills = issuedFor(state, asset);
+  const rows = [];
+  for (const bill of bills) {
+    let remaining = BigInt(bill.dueStroops);
+    for (const payment of bill.payments.toSorted((a, b) => String(a.eventId).localeCompare(String(b.eventId)))) {
+      const amount = BigInt(payment.amount);
+      const applied = amount < remaining ? amount : remaining;
+      remaining -= applied;
+      rows.push({ payment, bill, amount, applied, remaining, review: amount - applied });
+    }
+  }
+  for (const payment of state.unmatched ?? []) {
+    if (payment.amount == null || (payment.sentAsset ?? assetOf(payment)) !== asset) continue;
+    const amount = BigInt(payment.amount);
+    rows.push({ payment, amount, applied: 0n, review: amount });
+  }
+  rows.sort((a, b) => String(a.payment.eventId).localeCompare(String(b.payment.eventId)));
+  const received = sum(rows, 'amount');
+  const review = sum(rows, 'review');
+  const outstanding = sum(bills, 'outstandingStroops');
+  const allocated = sum(bills, 'dueStroops') - outstanding;
+  return { rows, received, allocated, review, outstanding, unexplained: received - allocated - review };
+}
+
+function reconciliationPanel(state, asset, format, number, esc) {
+  const { rows, received, allocated, review, outstanding, unexplained } = reconciliation(state, asset);
+  if (!rows.length && !allocated) return '';
+  const timeline = state.demo ? rows.map(({ payment, bill, amount, remaining }) =>
+    `<li><a href="${bill ? '#invoice/' + esc(bill.key) : '#receipts'}">
+      <strong>${bill ? esc(number(bill)) : 'Unmatched'} · ${format(amount)}</strong>
+      <span>${bill ? remaining ? format(remaining) + ' left' : 'Paid in full' : esc(payment.reason)}</span>
+    </a></li>`).join('') : '';
+  return `<section class="sheet reconciliation" aria-label="Payment reconciliation">
+    <div class="spread"><h2>${format(received)} received ${unexplained ? '≠' : '='} ${format(allocated)} allocated + ${format(review)} requiring review</h2>
+      <button class="btn secondary" type="button" data-action="journal">Receipt CSV</button></div>
+    <p${unexplained ? ' class="late"' : ''}>${format(unexplained)} unexplained · ${format(outstanding)} outstanding · <a href="#receipts">Inspect receipts</a></p>
+    ${timeline ? `<ol>${timeline}</ol>` : ''}
+  </section>`;
+}
+
+export function receiptRows(state, asset) {
+  const header = ['Network', 'Asset', 'Invoice', 'Muxed ID', 'Received', 'Allocated', 'Review', 'Reason',
+    'Payer', 'Ledger', 'Transaction hash', 'Event ID', 'Time (UTC)', 'Receiver asset'];
+  return [header, ...reconciliation(state, asset).rows.map(({ payment, bill, amount, applied, review }) =>
+    ['Stellar Testnet', asset, bill ? `${bill.profile?.prefix || 'INV'}-${String(bill.number).padStart(4, '0')}` : '',
+      bill?.id ?? payment.muxedId ?? '', decimal(amount), decimal(applied), decimal(review),
+      payment.reason || (review ? 'Excess' : ''), payment.payer, payment.ledger, payment.txHash,
+      payment.eventId, payment.time, assetOf(payment)])];
+}
+
 export function overview(state, { esc, money, icon, number, avatar, overdue, heading, link, onboarding, syncLine },
   asset = 'XLM', period = '30d') {
-  const today = new Date(new Date().toISOString().slice(0, 10));
   const receiver = receiverFor(state, asset);
+  const date = state.demo ? receiver.checked : new Date().toISOString();
+  const today = new Date(date.slice(0, 10));
   const assets = new Set(['XLM', ...Object.keys(state.receivers ?? {}), ...state.invoices.map(assetOf), asset]);
   const issued = issuedFor(state, asset);
   const open = issued.filter(b => BigInt(b.outstandingStroops) > 0n)
@@ -154,9 +206,11 @@ export function overview(state, { esc, money, icon, number, avatar, overdue, hea
   // Workspace setup or a quiet asset: focused start, never a wall of zeros.
   const drafts = state.invoices.filter(b => !b.issued && assetOf(b) === asset);
   const sync = receiver?.receiver ? syncLine(receiver) : '';
+  const panel = reconciliationPanel(state, asset, format, number, esc);
   if (!issued.length) {
     const first = !state.invoices.some(b => b.issued);
     return `${heading('Overview', actions)}<div class="ov-start">
+      ${panel}
       ${onboarding(first)}
       ${sync}
       ${drafts.length ? `<section class="sheet ov-drafts"><div class="spread"><h2>Recent drafts</h2>${more('invoices/Draft', 'All drafts')}</div>
@@ -181,9 +235,10 @@ export function overview(state, { esc, money, icon, number, avatar, overdue, hea
 
   return `${heading('Overview', actions)}
     <div class="ov-dashboard">
+    ${panel}
     <div class="overview ov-band${late.length ? ' has-late' : ''}">
       ${metric('invoices/Outstanding', 'paper', 'Outstanding', outstanding, count(open.length, 'open invoice'))}
-      ${metric('receipts', 'received', 'Received this month', sum(month, 'amount'), `${count(month.length, 'payment')} · UTC`)}
+      ${metric('receipts', 'received', state.demo ? 'Matched in capture' : 'Received this month', sum(month, 'amount'), `${count(month.length, 'payment')} · UTC`)}
       ${metric('invoices/Overdue', 'time', 'Overdue', outstanding - ages[0].amount, count(late.length, 'late invoice'))}
       <svg class="ov-waves" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true">
         <path d="M0 30q150-22 300 0t300 0 300 0 300 0" fill="none"/>
@@ -226,7 +281,8 @@ function decimal(stroops) {
   return `${digits.slice(0, -7)}.${digits.slice(-7)}`;
 }
 
-export function downloadCSV(state, asset = 'XLM') {
+export function downloadCSV(state, asset = 'XLM', journal = false) {
+  if (journal) return downloadRows(receiptRows(state, asset), asset, 'receipts');
   const checked = receiverFor(state, asset)?.checked;
   const rows = [['Invoice', 'Client', 'Asset', 'Issued (UTC)', 'Due date', 'Status', 'Invoiced',
     'Received', 'Outstanding', 'Excess', 'Payments', 'Last verified (UTC)']];
@@ -235,11 +291,15 @@ export function downloadCSV(state, asset = 'XLM') {
       decimal(b.dueStroops), decimal(b.receivedStroops), decimal(b.outstandingStroops),
       decimal(b.overpaidStroops), b.payments.length, checked || 'Never']);
   }
+  downloadRows(rows, asset, 'invoices');
+}
+
+function downloadRows(rows, asset, kind) {
   const csv = rows.map(row => row.map(csvCell).join(',')).join('\r\n');
   const file = new Blob(['\uFEFF', csv, '\r\n'], { type: 'text/csv;charset=utf-8' });
   const anchor = document.createElement('a');
   anchor.href = URL.createObjectURL(file);
-  anchor.download = `matchline-${asset}-invoices.csv`;
+  anchor.download = `matchline-${asset}-${kind}.csv`;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { resolveObjectURL } from 'node:buffer';
 import test from 'node:test';
-import { downloadCSV, overview } from './public/overview.js';
+import { downloadCSV, overview, reconciliation, receiptRows } from './public/overview.js';
 
 const today = '2026-01-31';
 const now = Date.parse(`${today}T12:00:00Z`);
@@ -169,4 +169,21 @@ test('CSV exports only issued rows in one asset, with exact decimals and no exec
   assert.match(csv, /"900719925\.4740993"/);
   assert.match(csv, /"0\.0000001"/);
   assert.doesNotMatch(csv, /USDC|draft|private|other/);
+});
+
+test('receipt reconciliation separates excess, unassigned money and wrong-asset deposits', () => {
+  const state = {
+    invoices: [invoice(50n, today, [{ time: today, amount: '60' }]), invoice(20n)],
+    unmatched: [
+      { amount: '3', asset: 'USDC', sentAsset: 'XLM' },
+      { amount: '7', asset: 'XLM', sentAsset: 'USDC' },
+      { amount: null, asset: 'XLM' },
+    ],
+  };
+  const { received, allocated, review, outstanding, unexplained } = reconciliation(state, 'XLM');
+  assert.deepEqual([received, allocated, review, outstanding, unexplained], [63n, 50n, 13n, 20n, 0n]);
+  assert.equal(reconciliation(state, 'USDC').review, 7n);
+  assert.equal(receiptRows(state, 'XLM').length, 3);
+  state.invoices[0].outstandingStroops = '1';
+  assert.equal(reconciliation(state, 'XLM').unexplained, 1n);
 });

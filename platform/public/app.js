@@ -26,6 +26,7 @@ const units = decimal => {
 };
 function money(stroops, asset = 'XLM') {
   const amount = BigInt(stroops);
+  if (amount < 0n) return `−${money(-amount, asset)}`;
   const fraction = String(amount % 10000000n).padStart(7, '0').replace(/0+$/, '');
   return `${(amount / 10000000n).toLocaleString('en-US')}${fraction ? '.' + fraction : ''} ${asset}`;
 }
@@ -120,14 +121,14 @@ function landing() {
   const start = state ? link('overview', `Open workspace ${icon('arrow')}`) : link('signup', `Create a workspace ${icon('arrow')}`);
   return `<section class="landing-hero">
     <p class="network">${icon('stellar')}Stellar testnet</p>
-    <h1>Know who paid.<br>See who <span>owes you.<svg viewBox="0 0 350 21" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16Q145-5 344 12M48 17Q200 4 302 15"/></svg></span></h1>
-    <p class="subhead">Create invoices, share a private payment link, and track what’s still owed. No more matching payments by hand.</p>
+    <h1>Know what's paid.<br>Account for every <span>payment.<svg viewBox="0 0 350 21" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16Q145-5 344 12M48 17Q200 4 302 15"/></svg></span></h1>
+    <p class="subhead">Match installments from different wallets to the right invoice. See what’s still owed and which payments need review.</p>
     <div class="actions">${start}
       <a class="btn secondary" href="/demo">Explore interactive demo ${icon('arrow')}</a></div>
     <p class="caption">Testnet only · XLM and experimental USDC · No account needed for demo</p>
   </section>
   <section class="example sheet" id="example" aria-label="Recorded testnet example">
-    <div class="spread"><h2>Invoices</h2><span class="sample-label">${icon('time')}Recorded testnet example</span></div>
+    <div class="spread"><h2>Invoices</h2><span class="sample-label">${icon('time')}Earlier Testnet example · Dec 15</span></div>
     <div class="sample-row labels"><span>Client</span><span>Invoice</span><span>Amount</span><span>Status</span></div>
     ${['Harbor Studio', 'Pine & Co.'].map((name, i) => `<details class="sample">
       <summary class="sample-row"><strong><span class="stamp">${i ? '<svg viewBox="0 0 28 28"><path d="m13 2-9 13h4l-5 8h20l-5-8h4Z"/></svg>' : '<svg viewBox="0 0 28 28"><path d="M2 19 13 3v16Zm14-13 9 13h-9ZM3 21h22l-4 4H7Z"/></svg>'}</span>${name}</strong>
@@ -709,7 +710,7 @@ document.addEventListener('click', event => {
     field.focus();
     return;
   }
-  if (action === 'export') return downloadCSV(state, selectedAsset);
+  if (action === 'export' || action === 'journal') return downloadCSV(state, selectedAsset, action === 'journal');
   if (action === 'reveal') {
     const field = $('input[name=password]');
     field.type = field.type === 'password' ? 'text' : 'password';

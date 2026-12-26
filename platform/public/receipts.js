@@ -109,6 +109,7 @@ export function unmatchedCard(event, merchant, helpers) {
   const details = [
     detailRow('Payer account', event.payer, helpers, 'Copy payer'),
     detailRow('Receiver contract', merchant?.receiver, helpers, 'Copy receiver'),
+    event.muxedId ? detailRow('Unassigned invoice ID', event.muxedId, helpers) : '',
     detailRow('Reason not credited', reason, helpers),
     verifiedHash
       ? detailRow('Transaction hash', event.txHash, helpers, 'Copy transaction')
