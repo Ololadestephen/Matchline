@@ -18,7 +18,7 @@ export async function checkWallet(sdk, wallet, expected) {
   requireMatch(!account.error && account.address === expected && sdk.StrKey.isValidEd25519PublicKey(expected),
     'The connected account changed. Reconnect and review again.');
   requireMatch(!network.error && network.network === 'TESTNET' && network.networkPassphrase === sdk.Networks.TESTNET,
-    'Switch Varial to Stellar testnet before continuing.');
+    'Switch to Stellar testnet. In Varial settings, open Network, choose Test Net and reconnect.');
 }
 
 export async function connect(sdk, wallet) {
@@ -198,14 +198,27 @@ async function usdcFunds(sdk, server, intent) {
   return { account: new sdk.Account(source, entry.seqNum.toString()), available, room };
 }
 
+// getAccount masks RPC errors as missing accounts. Only an empty ledger
+// response means the payer needs Testnet funding.
+async function nativeAccount(sdk, server, source) {
+  const accountId = sdk.Keypair.fromPublicKey(source).xdrPublicKey();
+  const key = sdk.xdr.LedgerKey.account(new sdk.xdr.LedgerKeyAccount({ accountId }));
+  const { entries } = await server.getLedgerEntries(key).catch(() => {
+    throw new Error('Could not reach Stellar testnet. Try again.');
+  });
+  requireMatch(entries.length, 'Activate this Testnet account with free test XLM from Friendbot, then try again.');
+  const account = entries[0].val;
+  requireMatch(account.type === 'account' && account.value.accountId.equals(accountId),
+    'Could not verify the Testnet account. Reconnect and try again.');
+  return new sdk.Account(source, account.value.seqNum.toString());
+}
+
 export async function prepare(sdk, server, intent) {
   const network = await server.getNetwork();
   requireMatch(network.passphrase === sdk.Networks.TESTNET && network.protocolVersion >= 30,
     'Stellar testnet Protocol 30 or later is required.');
   const funds = intent.asset === 'USDC' ? await usdcFunds(sdk, server, intent) : null;
-  let account;
-  try { account = funds?.account ?? await server.getAccount(intent.source); }
-  catch { throw new Error('Cannot load that account. Check testnet funding and try again.'); }
+  const account = funds?.account ?? await nativeAccount(sdk, server, intent.source);
   const tx = new sdk.TransactionBuilder(account, { fee: sdk.BASE_FEE, networkPassphrase: sdk.Networks.TESTNET })
     .addOperation(operation(sdk, intent)).setTimeout(180).build();
   const simulation = await server.simulateTransaction(tx);

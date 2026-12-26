@@ -24,6 +24,15 @@ function unsigned(intent: typeof payment) {
   }).addOperation(operation(sdk, intent)).setTimeout(180).build();
 }
 
+test('checkout distinguishes missing Testnet accounts from unavailable or mismatched ledger data', async () => {
+  const getNetwork = async () => ({ passphrase: sdk.Networks.TESTNET, protocolVersion: 30 });
+  const check = (getLedgerEntries: () => Promise<unknown>) => prepare(sdk, { getNetwork, getLedgerEntries }, payment);
+  await assert.rejects(check(async () => ({ entries: [] })), /Friendbot/);
+  await assert.rejects(check(async () => { throw new Error('timeout'); }), /Could not reach/);
+  const accountId = sdk.Keypair.fromPublicKey(second.payer).xdrPublicKey();
+  await assert.rejects(check(async () => ({ entries: [{ val: { type: 'account', value: { accountId } } }] })), /verify/);
+});
+
 test('browser builds one exact unsigned native payment, including the full u64, with no memo', () => {
   const tx = unsigned(payment);
   assert.equal(tx.memo.type, 'none');
