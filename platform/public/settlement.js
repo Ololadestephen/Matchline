@@ -52,7 +52,7 @@ export function merchantPanel({ view, source, review, pending, progress, message
   const stage = isDemo ? 5 : delayed && !pending && !review ? 4 : stageOf({ linked, source, review, pending, owner });
   const busy = Boolean(progress);
   const issuer = assets[asset].issuer;
-  const usdcNote = asset === 'USDC' && !review && !pending ? `<p class="flow-note">Add Circle’s test USDC to Varial to create an authorized trustline. Keep test XLM for network fees, and never send XLM to a USDC invoice.</p>` : '';
+  const usdcNote = asset === 'USDC' && !review && !pending ? `<p class="flow-note">Payouts require a Circle test USDC trustline and test XLM for network fees. Never send XLM to a USDC invoice.</p>` : '';
 
   const linkedBadge = a => {
     const r = a === asset ? m : view.receivers?.[a];
@@ -120,6 +120,7 @@ export function merchantPanel({ view, source, review, pending, progress, message
       ${assetLinks}${usdcNote}`;
   } else {
     const collect = stage === 5 && !wrongOwner;
+    const emptyBalance = balance?.receiver === m.receiver && balance?.amount === '0';
     title = collect ? 'Collect payments' : 'Your payment setup is ready';
     const draft = view.invoices?.find(b => !b.issued && currency(b) === asset);
     let collection;
@@ -128,6 +129,9 @@ export function merchantPanel({ view, source, review, pending, progress, message
         ${accountLine('Expected payout account', owner, field)}
         ${accountLine('Connected account', source, field)}
         ${!busy ? button('reset', 'Disconnect', 'ghost') : ''}`;
+    } else if (emptyBalance) {
+      collection = `<p>Nothing to collect. Check again after a payment.</p>
+        ${source && !busy ? button('reset', 'Disconnect', 'ghost') : ''}`;
     } else if (collect) {
       collection = `<p>Review a withdrawal of the payment balance to your payout account. Approval in Varial submits it to Stellar testnet.</p>
         ${!busy ? `<div class="actions">${button('prepare', 'Review collection')}${button('reset', 'Disconnect', 'ghost')}</div>` : ''}`;
@@ -141,7 +145,7 @@ export function merchantPanel({ view, source, review, pending, progress, message
       balanceBlock = balance.amount === null
         ? `<p class="flow-balance-empty">No balance entry found. Check again after a payment.</p>`
         : `<p class="flow-amount">${esc(xlm(balance.amount, asset))}</p>`;
-      balanceBlock += `<p class="flow-asof">Checked ${esc(when)}. Review collection to confirm the amount.</p>
+      balanceBlock += `<p class="flow-asof">Checked ${esc(when)}.${balance.amount && !emptyBalance ? ' Review collection to confirm the amount.' : ''}</p>
         ${!busy ? button('balance', 'Check again', 'secondary') : ''}`;
     } else {
       balanceBlock = `<p class="flow-asof">Review collection confirms what’s available.</p>
@@ -153,7 +157,7 @@ export function merchantPanel({ view, source, review, pending, progress, message
       <h3 class="flow-subhead">Payment balance</h3>${balanceBlock}
       <h3 class="flow-subhead">${collect ? 'Payout destination' : 'Collect payments'}</h3>
       ${wrongOwner ? '' : accountLine('Permanent payout account', owner, field)}
-      ${collection}${usdcNote}`;
+      ${collection}${emptyBalance ? '' : usdcNote}`;
   }
 
   const phase = pending ? 'pending' : review ? 'review' : 'idle';

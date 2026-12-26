@@ -112,8 +112,7 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
     }
     return `<section class="wallet" aria-label="Browser wallet">
       <div><span class="wallet-label">Varial · Stellar testnet · ${asset} · Experimental</span><h2>${title}</h2></div>
-      ${issuer && !review && !pending ? `<p>Add test USDC to your wallet to enable its trustline.
-        You’ll need enough test USDC to pay and test XLM for network fees.</p>
+      ${issuer && !review && !pending ? `<p>Use Circle test USDC for payment and test XLM for fees.</p>
         <details><summary>Check the USDC issuer</summary><dl>${issuer}</dl></details>` : ''}
       ${body}<p role="status">${esc(progress || message || '')}</p>
     </section>`;

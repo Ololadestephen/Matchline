@@ -202,6 +202,14 @@ test('balance snapshots distinguish an exact amount, zero and a missing entry', 
   assert.doesNotMatch(missing, />0 XLM</, 'missing entry never displayed as zero');
   const zero = panel({ view, balance: { ...balance, amount: '0' } });
   assert.match(zero, /0 XLM/);
+  assert.match(zero, /Nothing to collect/);
+  assert.doesNotMatch(zero, /Review collection|Connect Varial/);
+  const connected = panel({ view: { ...view, asset: 'USDC', sac: assets.USDC.contract,
+    merchant: { ...fresh, asset: 'USDC' } }, source: first.owner, balance: { ...balance, amount: '0' } });
+  assert.match(connected, /0 USDC/);
+  assert.match(connected, /Check again/);
+  assert.match(connected, /Disconnect/);
+  assert.doesNotMatch(connected, /Review collection|trustline|data-wallet="prepare"/);
 });
 
 test('settlement page keeps CLI under advanced, filters payout history per asset and hides secrets', () => {
