@@ -15,3 +15,8 @@
 node_modules/
 target/
 .DS_Store
+
+# Keep handoffs and working notes local. Publish documentation in the root README.
+*.[mM][dD]
+*.[mM][aA][rR][kK][dD][oO][wW][nN]
+!/README.md
