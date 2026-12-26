@@ -87,6 +87,12 @@ Open [the local demo](http://127.0.0.1:4175/demo) to explore the recorded paymen
 | `npm run verify:live` | Recorded payments against Testnet RPC while the ledgers remain available |
 | `cargo test --workspace --locked` | Contract tests with the Rust toolchain |
 
+### Optional analytics
+
+Export `POSTHOG_PROJECT_TOKEN` (public project token only) and `POSTHOG_REGION` (`us` or `eu`) before starting the server. Without both, analytics stays off. Visitors can opt in or change their choice under **Analytics preferences**. Checkout pages are excluded.
+
+PostHog receives random browser and session IDs, device category, a coarse traffic source and selected usage events. It can infer location from the request IP. Matchline sends no form data, wallet addresses, transaction details or checkout links. For campaign attribution, use `?utm_source=x`, `github`, `youtube` or `dorahacks`.
+
 ## Deployment
 
 1. Configure the [service and proxy templates](deploy/) using [.env.example](.env.example). Install dependencies with `npm ci --omit=dev --ignore-scripts`.

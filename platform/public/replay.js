@@ -2,13 +2,14 @@ import { reconciliation } from './overview.js';
 
 const interval = 4500;
 
-export function openReplay(state, { esc, number, money }) {
+export function openReplay(state, { esc, number, money }, track = () => {}) {
   const frames = state.replay;
   const { rows } = reconciliation(state, 'XLM');
   const invoices = state.invoices.filter((b) => b.asset === 'XLM');
   const wallets = [...new Set(rows.map((row) => row.payment.payer))];
   const format = (amount) => esc(money(amount, 'XLM'));
   const last = frames.length - 1;
+  let completed = false;
   let index = 0;
   let running = true;
   let timer;
@@ -46,6 +47,8 @@ export function openReplay(state, { esc, number, money }) {
     let title = 'Two equal invoices';
     let detail = 'Each invoice has its own payment address.';
     if (frame.duplicate) {
+      if (!completed) track('replay_completed');
+      completed = true;
       title = 'Balances unchanged';
       detail = `Reprocessed ${frame.receipts} receipts. No duplicate credits.`;
     } else if (row) {
@@ -125,4 +128,5 @@ export function openReplay(state, { esc, number, money }) {
   document.body.append(dialog);
   show(0, true);
   dialog.showModal();
+  track('replay_started');
 }

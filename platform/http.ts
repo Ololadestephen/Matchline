@@ -1,3 +1,4 @@
+import { analyticsConfig } from './analytics.ts';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
 import { sac } from '../invoices.mjs';
@@ -8,7 +9,7 @@ import { Ledger, settlementHash } from './ledger.ts';
 import { Problem, assetCode, lifetime, requireValue, type Input } from './store.ts';
 
 const files = staticAssets();
-for (const file of ['app.js', 'wallet.js', 'stellar.js', 'assets.js', 'theme.js', 'workspace.css', 'design.css',
+for (const file of ['app.js', 'analytics.js', 'wallet.js', 'stellar.js', 'assets.js', 'theme.js', 'workspace.css', 'design.css',
   'overview.js', 'replay.js', 'overview.css', 'activity.js', 'activity.css', 'branding.js', 'branding.css', 'clients.js', 'clients.css', 'settlement.js', 'settlement.css', 'receipts.js', 'receipts.css', 'pdf.js',
   'coast.svg', 'mark.svg', 'share.png']) {
   files.set(`/${file}`, new URL(`./public/${file}`, import.meta.url));
@@ -44,6 +45,7 @@ async function handlePublicGet(
   res: import('node:http').ServerResponse,
   ledger: Ledger,
   json: JsonWriter,
+  analytics?: ReturnType<typeof analyticsConfig>,
 ): Promise<boolean> {
   if (path === '/healthz') {
     try {
@@ -70,7 +72,8 @@ async function handlePublicGet(
   }
   if (pathname === '/' || pathname === '/demo' || /^\/(?:pay\/[a-f0-9]{48}|demo\/pay\/[a-z0-9-]{4,32})$/.test(pathname)) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.end(await readFile(shell));
+    const html = await readFile(shell, 'utf8');
+    res.end(analytics ? html.replace('</head>', analytics.meta + '</head>') : html);
     return true;
   }
   if (pathname === '/api/demo') {
@@ -116,7 +119,7 @@ async function handleMerchantPost(
   return false;
 }
 
-export function server(ledger: Ledger, external?: string) {
+export function server(ledger: Ledger, external?: string, config = analyticsConfig(process.env)) {
   const { store } = ledger;
   const secure = Boolean(external);
   const cookie = secure ? '__Host-matchline' : 'matchline';
@@ -149,7 +152,9 @@ export function server(ledger: Ledger, external?: string) {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
-    res.setHeader('Content-Security-Policy', `default-src 'self'; img-src 'self' data: blob:; connect-src 'self' ${endpoint}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'`);
+    const publicPath = req.url?.split('?', 1)[0];
+    const analytics = publicPath === '/' || publicPath === '/demo' ? config : undefined;
+    res.setHeader('Content-Security-Policy', `default-src 'self'; img-src 'self' data: blob:; connect-src 'self' ${endpoint}${analytics ? ' ' + analytics.host : ''}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'`);
     const json: JsonWriter = (status, data) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(data));
@@ -174,7 +179,7 @@ export function server(ledger: Ledger, external?: string) {
       if (post) {
         requireValue(req.headers.origin === origin && req.headers['content-type'] === 'application/json',
           'Invalid request origin or format.', 403);
-      } else if (await handlePublicGet(path, pathname, origin, res, ledger, json)) {
+      } else if (await handlePublicGet(path, pathname, origin, res, ledger, json, analytics)) {
         return;
       }
 

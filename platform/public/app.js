@@ -1,3 +1,4 @@
+import { startAnalytics } from './analytics.js';
 import { createWallet } from './wallet.js';
 import { assets } from './assets.js';
 import { openReplay } from './replay.js';
@@ -14,6 +15,7 @@ const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const demo = location.pathname === '/demo' || location.pathname.startsWith('/demo/pay/');
 const payment = location.pathname.startsWith('/pay/') || location.pathname.startsWith('/demo/pay/');
+const track = startAnalytics();
 const endpoint = payment ? location.pathname : demo ? '/demo' : '/session';
 const isStale = merchant => !merchant?.historical && stale(merchant);
 const number = bill => `${bill.profile?.prefix || 'INV'}-${String(bill.number).padStart(4, '0')}`;
@@ -643,6 +645,7 @@ document.addEventListener('submit', event => {
   void run(event.submitter, async () => {
     if (action === 'login' || action === 'signup') {
       await post('/' + action, values);
+      if (action === 'signup') track('workspace_created');
       await reload();
       go('overview');
     } else if (action === 'profile') {
@@ -665,6 +668,7 @@ document.addEventListener('submit', event => {
         client: values.client === 'new' ? '' : values.client, name: values.name, email: values.email, items, dueDate: values.dueDate, note: values.note,
         asset: values.asset, extras: readExtras(form),
       });
+      if (page !== 'edit') track('invoice_drafted');
       await reload();
       go('invoice/' + saved.key);
       toast('Draft saved');
@@ -704,7 +708,7 @@ document.addEventListener('click', event => {
     return void run(payment ? button : null, () => wallet.act(button.dataset.wallet));
   }
   const action = button.dataset.action;
-  if (demo && action === 'replay') return openReplay(state, helpers);
+  if (demo && action === 'replay') return openReplay(state, helpers, track);
   if (action === 'use-address') {
     const address = state.clients.find(c => c.id === $('#client').value)?.billingAddress;
     const field = button.form.elements.extraBilling;
@@ -793,6 +797,7 @@ document.addEventListener('click', event => {
       if (!window.confirm('Issue this invoice? Its contents and payment address will be fixed.')) return;
       const draft = state.invoices.find(bill => bill.key === route()[1]);
       await post('/issue/' + draft.key, { version: draft.version });
+      track('invoice_issued');
       await reload();
       toast('Invoice issued. Copy its checkout link.');
     } else if (action === 'refresh') {
@@ -875,6 +880,7 @@ async function tick() {
           const before = prior.get(b.key);
           return before && BigInt(b.receivedStroops) > BigInt(before.receivedStroops);
         });
+        if (!payment && !demo && receipts.length) track('payment_update_seen');
         if (receipts.length === 1) {
           const bill = receipts[0];
           const received = BigInt(bill.receivedStroops) - BigInt(prior.get(bill.key).receivedStroops);

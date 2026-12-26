@@ -238,3 +238,22 @@ footer .brand { margin-right: auto; }
   .sample-row .stamp { display: none; }
   .sample-row > span:nth-child(2) { padding-left: 0; }
 }
+
+.analytics-choice {
+  width: min(90%, 470px);
+  margin: 16px auto;
+  text-align: center;
+  font-size: 14px;
+}
+.analytics-choice:has(p) {
+  position: fixed;
+  z-index: 20;
+  bottom: 0;
+  right: 5%;
+  padding: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+.analytics-choice p { color: var(--slate); margin: 6px 0 12px; }

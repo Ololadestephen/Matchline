@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import { Address, Contract, Networks, StrKey, nativeToScVal, xdr } from '@stellar/stellar-sdk';
+import { analyticsConfig } from './platform/analytics.ts';
 import { server } from './platform/http.ts';
 import { Platform } from './platform/store.ts';
 import { Ledger, settlementHash } from './platform/ledger.ts';
@@ -25,6 +26,7 @@ const val = xdr.ScVal.scvContractInstance(new xdr.ScContractInstance({ executabl
 const entry = xdr.LedgerEntryData.contractData(
   new xdr.ContractDataEntry({ ...key.contractData, ext: xdr.ExtensionPoint.v0(), val }),
 );
+const analytics = analyticsConfig({ POSTHOG_PROJECT_TOKEN: 'phc_' + 'a'.repeat(32), POSTHOG_REGION: 'eu' });
 const app = server(
   new Ledger(
     store,
@@ -39,6 +41,8 @@ const app = server(
         },
       })[method],
   ),
+  undefined,
+  analytics,
 );
 await new Promise((r) => app.listen(0, '127.0.0.1', r));
 const origin = `http://127.0.0.1:${app.address().port}`;
@@ -49,8 +53,14 @@ try {
   const a = await browser.newPage(),
     pub = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
+  const events = [];
   for (const page of [a, pub]) {
     page.setDefaultTimeout(6000);
+    await page.addInitScript(() => localStorage.setItem('matchline.analytics', 'yes'));
+    await page.route(analytics.host + '/**', route => {
+      events.push({ checkout: page === pub, data: route.request().postDataJSON() });
+      return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body: '{}' });
+    });
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (e) => {
       if (e.type() === 'error') errors.push(e.text());
@@ -91,6 +101,11 @@ try {
     !text.includes('private@example.test') && !text.includes('Sign out') && !text.includes('Edit draft'),
   );
   assert.equal(await pub.evaluate(() => document.documentElement.scrollWidth), 390);
+  assert.deepEqual(events.map(row => row.data.event), ['$pageview', 'invoice_drafted', 'invoice_issued']);
+  assert.ok(events.every(row => !row.checkout));
+  for (const value of [account.name, account.login, owner, receiver, url, '5.1234567', 'private@example.test', 'Offline item']) {
+    assert.ok(!JSON.stringify(events).includes(value));
+  }
   assert.deepEqual(errors, []);
   console.log(
     'Offline fixture only: receiver binding, issue, public checkout in a separate context, private email exclusion, exact 7-decimal CLI amount, no overflow or console errors.',
