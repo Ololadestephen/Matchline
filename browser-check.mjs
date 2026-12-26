@@ -105,6 +105,38 @@ try {
     if (width === 1440 && !dark) await shot(page, 'judge-demo-overview-1440');
     if (width === 390 && dark) await shot(page, 'judge-demo-overview-dark-390');
 
+    await page.click('[data-action="replay"]');
+    const dialog = page.locator('.payment-replay');
+    const replay = (action) => dialog.locator('[data-replay="' + action + '"]').click();
+    await replay('play');
+    assert.equal(await dialog.locator('[data-replay="play"]').innerText(), 'Play');
+    assert.match(await dialog.innerText(), /10 XLM outstanding/);
+    for (const [step, expected] of [
+      '2 XLM left',
+      'Wallet 2 paid 2 XLM',
+      '0 XLM outstanding',
+      '1 XLM needs review',
+      'Balances unchanged',
+    ].entries()) {
+      await replay('next');
+      assert.ok((await dialog.innerText()).includes(expected));
+      assert.equal(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth), 0);
+      if (step === 0 && (width === 1440 || width === 390)) await shot(page, 'replay-' + tag);
+    }
+    assert.ok((await dialog.innerText()).includes('11 XLM received = 10 XLM allocated + 1 XLM for review'));
+    await replay('previous');
+    await replay('restart');
+    assert.match(await dialog.innerText(), /Two equal invoices/);
+    if (width === 1440) await dialog.getByText('Wallet 1 paid 3 XLM').waitFor();
+    await dialog.locator('[data-step="4"]').click();
+    await dialog.locator('a').click();
+    await page.waitForSelector('.selected-receipt.is-unmatched');
+    assert.equal(await dialog.count(), 0);
+    await page.goBack();
+    await page.click('[data-action="replay"]');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    assert.equal(await page.innerText('.reconciliation'), panel);
     for (const [index, { event }] of capture.events.entries()) {
       await page.locator('.reconciliation li a').nth(index).click();
       const selected = page.locator('.selected-receipt');
@@ -125,6 +157,7 @@ try {
     // 2. Switch Overview to USDC, then visit Invoices (equal 5 XLM A vs B), Clients, Receipts, Activity, Settlement
     await page.selectOption('#overview-asset', 'USDC');
     assert.match(await page.innerText('main'), /10 USDC/);
+    assert.equal(await page.locator('[data-action="replay"]').count(), 0);
 
     for (const [name, hash, sel] of [
       ['invoices', '#invoices', '.invoice-register'],

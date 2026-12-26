@@ -159,7 +159,8 @@ function reconciliationPanel(state, asset, format, number, esc) {
     </a></li>`).join('') : '';
   return `<section class="sheet reconciliation${state.demo ? ' ov-band' : ''}" aria-label="Payment reconciliation">
     <div class="spread"><h2>${format(received)} received ${unexplained ? '≠' : '='} ${format(allocated)} allocated + ${format(review)} requiring review</h2>
-      ${state.demo ? '' : receiptExport}</div>
+      ${!state.demo ? receiptExport : asset === 'XLM' && state.replay?.length ?
+        '<button class="btn small" type="button" data-action="replay" aria-haspopup="dialog">Replay payments</button>' : ''}</div>
     <p${unexplained ? ' class="late"' : ''}>${format(unexplained)} unexplained · ${format(outstanding)} outstanding <a href="#receipts">View receipts</a></p>
     ${timeline ? `<ol>${timeline}</ol>` : ''}
   </section>`;

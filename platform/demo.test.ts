@@ -125,3 +125,22 @@ test('demo activity and settlement views stay read-only and never flag historica
   assert.match(settlementHtml, /10 USDC was collected/);
   assert.doesNotMatch(settlementHtml, /data-wallet=/, 'no live wallet signing buttons in read-only demo');
 });
+
+test('demo replay matches each Testnet checkpoint and credits no duplicates', () => {
+  const { replay } = demoWorkspace('https://matchline.example.test');
+  assert.equal(replay.length, xlmMerchant.steps.length + 1);
+  for (const [i, step] of xlmMerchant.steps.entries()) {
+    const frame = replay[i];
+    assert.equal(frame.ledger, step.ledger);
+    assert.equal(frame.eventId, xlmMerchant.events[i - 1]?.event.id ?? null);
+    assert.equal(frame.receipts, i);
+    assert.equal(frame.unexplained, '0');
+    assert.equal(BigInt(frame.received), BigInt(frame.allocated) + BigInt(frame.review));
+    assert.deepEqual(frame.invoices, step.invoices.map(({ id, status, receivedStroops, outstandingStroops }) =>
+      ({ id, status, receivedStroops, outstandingStroops, overpaidStroops: '0' })));
+  }
+  assert.deepEqual(replay.at(-1), { ...replay.at(-2), duplicate: true, eventId: null });
+  assert.equal(replay.at(-1)?.review, '10000000');
+  assert.equal(replay.at(-1)?.outstanding, '0');
+  assert.ok(!('replay' in demoCheckout('demo-xlm-b')));
+});

@@ -1,5 +1,6 @@
 import { createWallet } from './wallet.js';
 import { assets } from './assets.js';
+import { openReplay } from './replay.js';
 import { overview, downloadCSV } from './overview.js';
 import { activity, unreadIds, reminder, reminderText } from './activity.js';
 import { clientDirectory, clientProfile, clientResults } from './clients.js';
@@ -694,6 +695,7 @@ document.addEventListener('click', event => {
   if (!button || button.id === 'theme' || (button.form && button.type === 'submit')) return;
   if (button.dataset.wallet) return void run(payment ? button : null, () => wallet.act(button.dataset.wallet));
   const action = button.dataset.action;
+  if (demo && action === 'replay') return openReplay(state, helpers);
   if (action === 'use-address') {
     const address = state.clients.find(c => c.id === $('#client').value)?.billingAddress;
     const field = button.form.elements.extraBilling;

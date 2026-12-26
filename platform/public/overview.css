@@ -229,3 +229,41 @@ details.ov-reports:not([open]) > .ov-grid { display: none; }
   .reconciliation li a { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 14px; }
   .reconciliation p { font-size: 14px; }
 }
+
+.reconciliation [data-action="replay"] { background: #e4f5ff; color: #10374d; }
+.reconciliation [data-action="replay"]:hover { background: white; }
+.payment-replay {
+  width: min(570px, calc(100% - 24px)); padding: clamp(16px, 4vw, 28px);
+  background: var(--paper); color: var(--ink); border-radius: 22px; border: 1px solid var(--line);
+  max-height: 92dvh; box-shadow: var(--shadow); overscroll-behavior: contain;
+}
+.payment-replay::backdrop { background: #071e30a6; }
+body:has(.payment-replay[open]) { overflow: hidden; }
+.replay-steps, .replay-controls { display: flex; gap: 6px; margin-top: 16px; }
+.replay-steps button { flex: 1; border-radius: 12px; font-weight: 600; font-size: 14px; height: 38px; background: var(--page); }
+.replay-steps [aria-current=step] { color: var(--on-primary); background: var(--primary); }
+.replay-story {
+  background: linear-gradient(125deg, #12394f, #175974); border-radius: 16px;
+  margin: 16px 0; color: white; padding: 18px; min-height: 155px;
+}
+.replay-story small { color: #c7e4f4; }
+.replay-story h3 { margin: 8px 0 4px; font-size: 30px; }
+.replay-story a { display: inline-block; margin-top: 10px; font-weight: 600; }
+.replay-story a:focus-visible { outline-color: white; }
+.payment-replay dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.payment-replay dl div { border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.payment-replay .current { background: var(--mist); border-color: var(--accent); }
+.payment-replay dt, .replay-totals p { color: var(--slate); font-size: 14px; }
+.payment-replay dd { font: 620 25px/1.15 var(--display); margin-top: 5px; }
+.replay-totals { margin-top: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.replay-controls .btn { flex: 1; padding: 0 6px; min-height: 42px; }
+@media (max-width: 490px) {
+  .payment-replay .btn { padding-inline: 6px; font-size: 13px; }
+  .payment-replay h2, .replay-story h3 { font-size: 25px; }
+  .replay-story { font-size: 14px; padding: 14px; }
+  .payment-replay dl { grid-template-columns: 1fr; }
+  .payment-replay dl div { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: space-between; padding: 8px; }
+  .payment-replay dd { margin-top: 0; font-size: 19px; }
+  .replay-steps, .replay-controls { gap: 4px; }
+  .replay-steps button { font-size: 12px; }
+}

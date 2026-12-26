@@ -13,8 +13,8 @@ Matchline is a multi-merchant invoicing and accounts-receivable platform for **S
 A freelancer receives two equal invoices’ worth of payments from different wallets, plus a transfer with no matching invoice. How much still needs attention?
 
 1. **0–15 s** · Open the [read-only demo](https://matchline.heclab.xyz/demo) without a wallet or account. Select XLM. The recorded December 26 Testnet window shows **11 XLM received = 10 XLM allocated + 1 XLM requiring review**, with **0 XLM unexplained** and **0 XLM outstanding**.
-2. **15–30 s** · Follow the four entries in order. [Invoice B](https://matchline.heclab.xyz/demo/pay/demo-xlm-b) received 3 then 2 from separate CLI payers. [Invoice A](https://matchline.heclab.xyz/demo/pay/demo-xlm-a) stayed unpaid until its own 5 arrived.
-3. **30–45 s** · Open [Receipts](https://matchline.heclab.xyz/demo#receipts). Expand a payment, compare its event ID with the table and open Stellar Expert. Inspect the unassigned ID under unmatched transfers. No automatic refund or manual allocation occurred.
+2. **15–30 s** · Choose **Replay payments**. Pause or select a numbered step to inspect the balances. [Invoice B](https://matchline.heclab.xyz/demo/pay/demo-xlm-b) received 3 then 2 from separate CLI payers. [Invoice A](https://matchline.heclab.xyz/demo/pay/demo-xlm-a) stayed unpaid until its own 5 arrived.
+3. **30–45 s** · Select **Check** to reprocess the same four events without changing the totals. Select step **4**, then **View receipt** to open the [unmatched transfer](https://matchline.heclab.xyz/demo#receipts/0027701280633917440-0000000000). Compare its event ID with the table and open Stellar Expert. No automatic refund or manual allocation occurred.
 4. **45–60 s** · Return to Overview and download **Receipt CSV** for the four events and **Invoice CSV** for the two balances. Switch to USDC to inspect an earlier independent capture. Client names are illustrative.
 
 | Transfer | Testnet ledger and explorer | RPC event ID | A / B outstanding (XLM) |

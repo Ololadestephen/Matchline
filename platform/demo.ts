@@ -3,6 +3,7 @@ import usdcPayments from '../evidence/usdc-payments.json' with { type: 'json' };
 import usdcPayout from '../evidence/usdc-payout.json' with { type: 'json' };
 import { sac } from '../invoices.mjs';
 import { Problem } from './errors.ts';
+import { rebuild } from './journal.ts';
 import { settlementHash } from './ledger.ts';
 import { assets } from './public/assets.js';
 import type { AssetCode } from '../reconciliation/domain.ts';
@@ -219,9 +220,37 @@ const demoPayouts = [
   },
 ];
 
+// Only recorded deposits advance the ledger. The last frame reprocesses
+// the same events to demonstrate idempotence without adding a fifth receipt.
+function replayFrames() {
+  const { events, steps } = xlmProof;
+  const routes = steps[0].invoices;
+  const frames = [...steps, checkpoint].map((step, index) => {
+    const duplicate = index === steps.length;
+    const input = duplicate ? [...events, ...events.toReversed()] : events.slice(0, index);
+    const result = rebuild(xlmProof, 'XLM', routes, input);
+    return {
+      ledger: step.ledger,
+      eventId: events[index - 1]?.event.id ?? null,
+      duplicate,
+      receipts: result.journal.length,
+      received: result.received.toString(),
+      allocated: result.allocated.toString(),
+      review: result.review.toString(),
+      outstanding: result.outstanding.toString(),
+      unexplained: result.unexplained.toString(),
+      invoices: result.invoices,
+    };
+  });
+  return frames;
+}
+
+const replay = replayFrames();
+
 export function demoWorkspace(origin: string) {
   return {
     demo: true,
+    replay,
     merchant: demoReceivers.XLM,
     receivers: demoReceivers,
     clients: demoClients,
