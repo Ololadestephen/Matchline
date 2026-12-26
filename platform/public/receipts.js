@@ -41,6 +41,12 @@ export function receiptCard(transfer, options, helpers) {
     if (merchant?.owner) summaryItems.push(['To payout account', shortId(merchant.owner), merchant.owner]);
   } else {
     if (transfer.payer) summaryItems.push(['Paid by', shortId(transfer.payer), transfer.payer]);
+    if (bill && total > 1) {
+      const paid = bill.payments.slice(0, index + 1).reduce((sum, p) => sum + BigInt(p.amount), 0n);
+      const left = BigInt(bill.dueStroops) - paid;
+      summaryItems.push(['After this payment', left > 0n ? money(left.toString(), asset) + ' left' :
+        left === 0n ? 'Paid' : money((-left).toString(), asset) + ' excess', '']);
+    }
     if (showInvoice && bill) summaryItems.push(['Invoice', `${number(bill)} · ${bill.customer}`, '']);
     if (bill?.id) summaryItems.push(['Invoice ID', bill.id, '']);
   }
@@ -69,7 +75,7 @@ export function receiptCard(transfer, options, helpers) {
     detailRow('Ledger confirmed', `${transfer.ledger} · ${timestamp(transfer.time)}`, helpers),
   ].filter(Boolean).join('');
 
-  return `<article class="transfer receipt-card${payout ? ' is-payout' : ''}">
+  return `<article class="transfer receipt-card${payout ? ' is-payout' : ''}" data-event="${esc(transfer.eventId)}">
     <div class="receipt-top">
       <div class="receipt-headline">
         <strong class="receipt-amount">${icon('check')}${esc(money(transfer.amount, asset))} ${verb}</strong>
@@ -117,7 +123,7 @@ export function unmatchedCard(event, merchant, helpers) {
     detailRow('Ledger observed', `${event.ledger} · ${timestamp(event.time)}`, helpers),
   ].filter(Boolean).join('');
 
-  return `<article class="transfer receipt-card is-unmatched">
+  return `<article class="transfer receipt-card is-unmatched" data-event="${esc(event.eventId)}">
     <div class="receipt-top">
       <div class="receipt-headline">
         <strong class="receipt-amount unmatched-amount">${esc(amountLabel)}</strong>
@@ -376,4 +382,16 @@ export function receiptsPage(state, helpers) {
     ${controls}
     <div class="stack" id="results">${receiptsResults(state, helpers)}</div>
     ${unmatchedSection}`;
+}
+
+export function revealReceipt(root, eventId) {
+  const card = [...root.querySelectorAll('.receipt-card[data-event]')].find(el => el.dataset.event === eventId);
+  if (!card) return false;
+  const target = card.closest('.receipt-entry') ?? card;
+  const evidence = card.querySelector('.receipt-evidence');
+  evidence.open = true;
+  target.classList.add('selected-receipt');
+  evidence.querySelector('summary').focus({ preventScroll: true });
+  target.scrollIntoView({ block: 'start', behavior: 'instant' });
+  return true;
 }

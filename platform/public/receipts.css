@@ -197,3 +197,11 @@
   .proof-aside, .proof-routing, .receipt-explorer-note, .proof-row .copyline button { display: none !important; }
   .receipt-card, .proof-banner { break-inside: avoid; box-shadow: none; }
 }
+
+.selected-receipt {
+  scroll-margin-top: 96px;
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.selected-receipt.is-unmatched { outline-color: var(--amber); }
+.selected-receipt .receipt-evidence > summary { color: var(--accent); }

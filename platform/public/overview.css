@@ -219,7 +219,7 @@ details.ov-reports:not([open]) > .ov-grid { display: none; }
 .reconciliation li a { display: block; text-decoration: none; }
 .reconciliation li span { display: block; font-size: 14px; }
 .reconciliation li a:hover strong, .reconciliation li a:focus-visible strong { text-decoration: underline; }
-.reconciliation li a[href="#receipts"] strong { color: #ffd9a0; }
+.reconciliation li .review-link strong { color: #ffd9a0; }
 .ov-demo .ov-follow { grid-column: 1 / -1; }
 @media (min-width: 761px) {
   .ov-panels:not(.ov-busy) .ov-recent:first-child { grid-column: 1 / -1; }

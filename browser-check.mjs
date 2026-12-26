@@ -105,6 +105,23 @@ try {
     if (width === 1440 && !dark) await shot(page, 'judge-demo-overview-1440');
     if (width === 390 && dark) await shot(page, 'judge-demo-overview-dark-390');
 
+    for (const [index, { event }] of capture.events.entries()) {
+      await page.locator('.reconciliation li a').nth(index).click();
+      const selected = page.locator('.selected-receipt');
+      await selected.waitFor();
+      assert.equal(new URL(page.url()).hash, '#receipts/' + event.id);
+      assert.equal(await selected.locator('.receipt-evidence[open]').count(), 1);
+      const text = await selected.innerText();
+      assert.ok(text.includes(event.txHash) && text.includes(event.id));
+      if (!index) assert.ok(text.includes('2 XLM left'));
+      if (index === 3) assert.ok(text.includes(capture.unknown.id));
+      const bounds = await selected.boundingBox();
+      assert.ok(bounds.y >= 0 && bounds.y < 300, 'Selected receipt should be in view');
+      await checkOverflow(page, tag + ':receipt-link');
+      await page.goBack();
+      await page.waitForSelector('.reconciliation');
+    }
+
     // 2. Switch Overview to USDC, then visit Invoices (equal 5 XLM A vs B), Clients, Receipts, Activity, Settlement
     await page.selectOption('#overview-asset', 'USDC');
     assert.match(await page.innerText('main'), /10 USDC/);

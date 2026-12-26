@@ -153,7 +153,7 @@ function reconciliationPanel(state, asset, format, number, esc) {
   const { rows, received, allocated, review, outstanding, unexplained } = reconciliation(state, asset);
   if (!rows.length && !allocated) return '';
   const timeline = state.demo ? rows.map(({ payment, bill, amount, remaining }) =>
-    `<li><a href="${bill ? '#invoice/' + esc(bill.key) : '#receipts'}">
+    `<li><a href="#receipts/${esc(payment.eventId)}"${bill ? '' : ' class="review-link"'}>
       <strong>${bill ? esc(number(bill)) : 'Unmatched'} · ${format(amount)}</strong>
       <span>${bill ? remaining ? format(remaining) + ' left' : 'Paid' : payment.reason === 'unknown muxed ID' ? 'Unknown invoice ID' : esc(payment.reason)}</span>
     </a></li>`).join('') : '';

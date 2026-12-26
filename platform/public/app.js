@@ -4,7 +4,7 @@ import { overview, downloadCSV } from './overview.js';
 import { activity, unreadIds, reminder, reminderText } from './activity.js';
 import { clientDirectory, clientProfile, clientResults } from './clients.js';
 import { settlementPage } from './settlement.js';
-import { checkoutProofAside, invoiceProofSection, receiptCard, receiptsPage, receiptsResults } from './receipts.js';
+import { checkoutProofAside, invoiceProofSection, receiptCard, receiptsPage, receiptsResults, revealReceipt } from './receipts.js';
 import { stale } from './stellar.js';
 import { profileForm, bindProfile, readProfile, extraFields, readExtras, draftTotals,
   adjustments, brandHeader, invoiceNotes } from './branding.js';
@@ -588,6 +588,9 @@ function render() {
     for (const [id, value] of filters) document.getElementById(id).value = value;
     filter();
     if (searchFocus) $('#search').focus({ preventScroll: true });
+  }
+  if (page === 'receipts' && key && merchant && !sameRoute) {
+    if (!revealReceipt(main, key)) notice('Receipt not found. Showing all receipts.');
   }
   if (home && page) document.getElementById(page).scrollIntoView();
 }
