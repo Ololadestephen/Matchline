@@ -2,15 +2,17 @@
 
 **Know what's paid. Account for every payment.**
 
-Matchline is a multi-merchant invoicing and accounts-receivable platform for **Stellar testnet**. Every issued invoice gets its own [CAP-84](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md) W-address pointing to the merchant's shared per-asset receiver contract, so transfers reconcile deterministically by 64-bit invoice ID (`to_muxed_id`) — no memos and no amount guessing.
+Two clients owe you 5 XLM each. Four payments arrive from two wallets. Before you send a reminder, can you tell who still owes you?
 
-[Live testnet deployment](https://matchline.heclab.xyz) · [One-click judge demo](https://matchline.heclab.xyz/demo) · [60-second walkthrough](#60-second-walkthrough) · [Deployment](#deployment) · [Submission](#submission) · [MIT license](LICENSE)
+Matchline helps freelancers and small agencies reconcile Stellar payments with invoices. Give each client a private checkout link. When someone pays in installments or switches wallets, Matchline updates the right invoice and keeps a receipt for every payment. An unknown invoice ID goes to review.
+
+[Try the demo without an account](https://matchline.heclab.xyz/demo) · [60-second walkthrough](#60-second-walkthrough) · [Run locally](#run-the-platform) · [Deployment](#deployment) · [Submission](#submission) · [MIT license](LICENSE)
 
 > **Stellar testnet only.** No real funds, no production custody, and no secret keys in the UI or server. The platform's fixed-owner settlement receivers are testnet-tested, not audited for production. The separate historical demo receiver (`npm run demo`) is permanently non-withdrawable.
 
 ## 60-second walkthrough
 
-A freelancer receives two equal invoices’ worth of payments from different wallets, plus a transfer with no matching invoice. How much still needs attention?
+**Both clients paid in full. One extra XLM still needs review.** Here’s how to check that answer using four recorded Stellar Testnet transfers.
 
 1. **0–15 s** · Open the [read-only demo](https://matchline.heclab.xyz/demo) without a wallet or account. Select XLM. The recorded December 26 Testnet window shows **11 XLM received = 10 XLM allocated + 1 XLM requiring review**, with **0 XLM unexplained** and **0 XLM outstanding**.
 2. **15–30 s** · Choose **Replay payments**. Pause or select a numbered step to inspect the balances. [Invoice B](https://matchline.heclab.xyz/demo/pay/demo-xlm-b) received 3 then 2 from separate CLI payers. [Invoice A](https://matchline.heclab.xyz/demo/pay/demo-xlm-a) stayed unpaid until its own 5 arrived.
@@ -25,6 +27,25 @@ A freelancer receives two equal invoices’ worth of payments from different wal
 | Review +1 | [6449707](https://stellar.expert/explorer/testnet/tx/5ec1a8d8d31e1a684bd488f62031ed5158d9a4bf8f1b55e2a94e0ff2b57f1f1a) | `0027701280633917440-0000000000` | 0 / 0 |
 
 [Raw events, confirmations, journal rows and five checkpoints](evidence/reconciliation-release.json) cover ledgers 6449684–6449707. The original receiver is `CCVKVQO7A5GCU32UUAU27GR4LACVVFRZGMKDHVWOSVAZTQJZLV2DHX53`, bound to `GCSRNBCXIROHTEUKYTYPPDYB2J2BE2DGXGDR5ZRU5BCMIIQHCNWSBK4K`. The native SAC is `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`. A W-address transfer credits the base contract without invoking it. Only the fixed owner can authorize collection. Matchline has no spending authority. Collection moves the entire bound-asset balance, including unassigned funds. This window had no payout. The equation covers gross deposits in the capture, not a spendable wallet balance.
+
+## Why Stellar
+
+Each invoice gets a distinct [CAP-84](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md) W-address. It combines the merchant’s shared receiver for that asset with a 64-bit invoice ID. Clients can pay without typing a memo. Two invoices for exactly the same amount remain distinguishable even when one client uses several wallets.
+
+The Stellar Asset Contract records that ID in the transfer event’s `to_muxed_id` field. Matchline checks the confirmed transaction, asset, receiver, invoice ID and ledger boundary before applying the credited amount. It stores each event in a journal so the same transfer can be replayed without counting it twice.
+
+## Demo video guide
+
+| Time | What to look for |
+| --- | --- |
+| 0:00 | Two equal invoices and four payments from two wallets |
+| 0:39 | A private checkout link and a different Stellar address for each invoice |
+| 0:55 | Pine & Co. pays in two installments. Harbor Studio pays in full. The extra payment stays separate. |
+| 1:25 | Separate [Varial wallet tests](#live-varial-checkout-evidence) show partial XLM checkout, USDC receipts and merchant collection. |
+| 1:47 | The invoice ID connects a transfer to the journal. Each payment counts once. |
+| 2:04 | Inspect the exception and export the receipts. |
+
+The video combines motion graphics, app screenshots and real Testnet recordings. The four-payment replay uses Stellar CLI transfers. The Varial examples use separate local invoices and are excluded from the 11 XLM total.
 
 ## Fresh-clone release check
 
@@ -185,6 +206,12 @@ Historical capture on non-withdrawable receiver [`CBWPUOOH7RZWNX55JLJ55AAEODPQLZ
 
 ## Submission
 
+**Project description**
+
+Matchline helps freelancers and small agencies see which Stellar invoices have cleared, which still need a reminder and which payments need review. In the signed-out demo, two clients each owe 5 XLM. Two wallets send four transfers. Replay them to see 10 XLM applied, 1 XLM flagged for review and zero outstanding. Inspect any receipt or export the records.
+
+**Review checklist**
+
 - Check [Full Orbit rules](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules), eligibility, required materials and closing time on [DoraHacks](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail) before submission. The planning cutoff is December 29, 2026 at 20:00 UTC. Confirm it directly with the organizer.
 - Review repository history for private material before granting access. Provide the approved source URL and exact commit, the hosted demo URL, walkthrough, contract IDs, explorer links and any required video. Verify access in a signed-out browser. Only the entrant should authorize publication and final submission.
 - Disclose Testnet-only CLI evidence, experimental browser signing, open-source credits and AI assistance in engineering and testing. No runtime AI decides payment allocation. Customer demand remains a hypothesis. No unfamiliar-user validation is claimed.
@@ -198,5 +225,7 @@ Historical capture on non-withdrawable receiver [`CBWPUOOH7RZWNX55JLJ55AAEODPQLZ
 - [TypeScript 7.0.2](https://github.com/microsoft/TypeScript) · Apache-2.0 · [`@types/node`](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node) · MIT
 - [CAP-84: Muxed Contract Addresses](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md)
 - [Afacad Flux](https://github.com/Dicotype/Afacad) & [IBM Plex Sans](https://github.com/IBM/plex) · SIL OFL 1.1 (bundled via Fontsource 5.3.1)
+
+The demo uses Kokoro (Heart voice) for narration and an original instrumental score generated with OpenAI Sound. AI tools assisted with development, testing and video production.
 
 Artwork is original SVG. Visual direction was informed by Meter; no Meter application code or remote assets were reused. Browser checks use [Playwright Core](https://github.com/microsoft/playwright) (Apache-2.0) as a development dependency. Prettier was used locally.
