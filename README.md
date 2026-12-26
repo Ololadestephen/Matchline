@@ -81,9 +81,20 @@ Each enabled asset uses its own permanent Soroban receiver contract (`settlement
 4ee973cbaabc8f7df9ae5e9261cd2e730ebf5a1363fea2019c8b95b3ed27bba5
 ```
 
-- **Browser wallet — Varial (experimental):** Available on `npm start` for setup, checkout payment, and owner collection using the [Varial extension](https://docs.varialwallet.com/extension-varial-sdk/installation) (formerly Freighter). All signing happens client-side; Matchline never sees keys or signed envelopes. Pending transaction hashes are stored locally for recovery without double-sending. *Status:* exercised with live read-only testnet simulations and offline QA fixtures; live extension signing on testnet is not yet verified end to end.
+- **Browser wallet — Varial (experimental):** Available on `npm start` for setup, checkout payment, and owner collection using the [Varial extension](https://docs.varialwallet.com/extension-varial-sdk/installation) (formerly Freighter). All signing happens client-side; Matchline never sees keys or signed envelopes. Pending transaction hashes are stored locally for recovery without double-sending. Live XLM checkout was verified in Brave on December 26, 2026. Varial setup, owner collection and USDC signing remain unverified end to end.
 - **Stellar CLI (verified path):** Recorded transfers used disposable local Stellar CLI identities. Both **Settlement → Advanced details** and checkout's **Pay with Stellar CLI instead** provide `--send=no` simulation commands to verify amounts and W-addresses before sending.
 - **Testnet USDC notes:** Payer and payout owner both need authorized trustlines to Circle's testnet issuer (`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`) plus test XLM for fees. A receiver can only release its bound asset; wrong-asset deposits are flagged under unmatched transfers, never credited, and may not be withdrawable.
+
+### Live Varial checkout evidence
+
+A separate local Testnet checkout used invoice ID `13055233692220594415` and one Friendbot-funded Varial account. These two payments are separate from the 11 XLM CLI demo above.
+
+| Varial payment | Testnet ledger and explorer | RPC event ID | Checkout after confirmation |
+| --- | --- | --- | --- |
+| 3 XLM | [6450933](https://stellar.expert/explorer/testnet/tx/e09f44f8b40c547a5abdd93bccc1d33b6e34abbe6b3b55ab4bd0f35ecb5d6a8b) | `0027706546263793664-0000000000` | Partial, 2 XLM due |
+| 2 XLM | [6450945](https://stellar.expert/explorer/testnet/tx/158d14f33f6a4412f92dea6def7f309b18178b4ee377265e0ce46efc099e6415) | `0027706597803343872-0000000000` | Paid, 0 XLM due |
+
+The second review defaulted to the 2 XLM remainder. Both receipts survived reload. Rebuilding from the journal with duplicate events in reverse order produced the same 5 XLM allocated, with zero outstanding, requiring review or unexplained.
 
 ### Build the Soroban contracts
 
