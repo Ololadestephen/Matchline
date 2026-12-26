@@ -89,11 +89,17 @@ function notice(text = '') {
   $('#alert').textContent = text;
   if (text) $('#alert').scrollIntoView({ block: 'nearest' });
 }
+function dismissToast() {
+  clearTimeout(messageTimer);
+  $('#toast').classList.remove('show');
+  $('#toast').textContent = '';
+}
+
 function toast(text) {
   clearTimeout(messageTimer);
   $('#toast').textContent = text;
   $('#toast').classList.add('show');
-  messageTimer = setTimeout(() => $('#toast').classList.remove('show'), 2500);
+  messageTimer = setTimeout(dismissToast, 2500);
 }
 
 async function api(path, data) {
@@ -693,7 +699,10 @@ document.addEventListener('click', event => {
   }
   const button = event.target.closest('button');
   if (!button || button.id === 'theme' || (button.form && button.type === 'submit')) return;
-  if (button.dataset.wallet) return void run(payment ? button : null, () => wallet.act(button.dataset.wallet));
+  if (button.dataset.wallet) {
+    dismissToast();
+    return void run(payment ? button : null, () => wallet.act(button.dataset.wallet));
+  }
   const action = button.dataset.action;
   if (demo && action === 'replay') return openReplay(state, helpers);
   if (action === 'use-address') {

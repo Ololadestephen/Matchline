@@ -80,6 +80,9 @@ try {
   const url = await a.getByRole('link', { name: 'Open checkout' }).getAttribute('href');
   assert.ok(url.startsWith(`${origin}/pay/`));
   await pub.goto(url);
+  await pub.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await pub.locator('#toast.show').waitFor();
+  await pub.locator('#toast:empty').waitFor({ state: 'attached' });
   await pub.getByText('Pay with Stellar CLI instead').click();
   const text = await pub.locator('body').innerText();
   assert.match(text, /--amount 51234567/);
