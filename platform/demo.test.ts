@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import settlement from '../evidence/settlement.json' with { type: 'json' };
+import xlmMerchant from '../evidence/reconciliation-release.json' with { type: 'json' };
 import usdcPayments from '../evidence/usdc-payments.json' with { type: 'json' };
 import usdcPayout from '../evidence/usdc-payout.json' with { type: 'json' };
 import { demoCheckout, demoWorkspace } from './demo.ts';
@@ -9,8 +9,7 @@ import { Ledger } from './ledger.ts';
 import { Platform } from './store.ts';
 import { activity, reminderText, unreadIds } from './public/activity.js';
 import { merchantPanel } from './public/settlement.js';
-
-const [xlmMerchant] = settlement.merchants;
+import { receiptRows, reconciliation } from './public/overview.js';
 
 test('demoWorkspace exposes real recorded XLM and USDC evidence without fabricating hashes', () => {
   const origin = 'https://matchline.example.test';
@@ -22,20 +21,26 @@ test('demoWorkspace exposes real recorded XLM and USDC evidence without fabricat
   assert.equal(data.receivers.USDC.receiver, usdcPayments.receiver);
   assert.equal(data.receivers.USDC.historical, true);
   assert.equal(data.invoices.length, 5);
-  assert.equal(data.payouts.length, 2);
+  assert.equal(data.payouts.length, 1);
 
   const xlmPaid = data.invoices.find(b => b.key === 'demo-xlm-b');
-  const xlmAwaiting = data.invoices.find(b => b.key === 'demo-xlm-a');
+  const xlmFirst = data.invoices.find(b => b.key === 'demo-xlm-a');
   const usdcMulti = data.invoices.find(b => b.key === 'demo-usdc-orbit');
-  assert.ok(xlmPaid && xlmAwaiting && usdcMulti);
-  assert.equal(xlmPaid.dueStroops, xlmAwaiting.dueStroops, 'equal-amount XLM pair');
-  assert.notEqual(xlmPaid.destination, xlmAwaiting.destination, 'distinct CAP-84 W-addresses');
-  assert.equal(xlmPaid.payments[0].txHash, xlmMerchant.payment.txHash);
-  assert.equal(xlmAwaiting.payments.length, 0);
+  assert.ok(xlmPaid && xlmFirst && usdcMulti);
+  assert.equal(xlmPaid.dueStroops, xlmFirst.dueStroops, 'equal-amount XLM pair');
+  assert.notEqual(xlmPaid.destination, xlmFirst.destination, 'distinct CAP-84 W-addresses');
+  assert.equal(xlmPaid.payments[0].txHash, xlmMerchant.events[0].event.txHash);
+  assert.equal(xlmFirst.payments.length, 1);
   assert.equal(usdcMulti.payments.length, 2, 'two real partial USDC installments');
   assert.equal(usdcMulti.payments[0].amount, '30000000');
   assert.equal(usdcMulti.payments[1].amount, '20000000');
-  assert.ok(data.payouts.some(p => p.txHash === xlmMerchant.payout.txHash));
+  assert.equal(xlmPaid.payments.length, 2);
+  assert.equal(data.unmatched[0].muxedId, xlmMerchant.unknown.id);
+  const { received, allocated, review, unexplained, outstanding } = reconciliation(data, 'XLM');
+  assert.deepEqual([received, allocated, review, unexplained, outstanding], [110000000n, 100000000n, 10000000n, 0n, 0n]);
+  const rows = receiptRows(data, 'XLM').slice(1);
+  assert.deepEqual(rows.map(row => row.slice(10, 12)), xlmMerchant.events.map(({ event }) => [event.txHash, event.id]));
+  assert.deepEqual(rows[3].slice(4, 7), ['1.0000000', '0.0000000', '1.0000000']);
   assert.ok(data.payouts.some(p => p.txHash === usdcPayout.event.txHash));
 });
 
@@ -45,7 +50,7 @@ test('demoCheckout isolates each demo invoice and excludes private client or mer
   assert.equal(paid.asset, 'XLM');
   assert.equal(paid.merchant.historical, true);
   assert.equal(paid.invoice.status, 'Paid');
-  assert.equal(paid.invoice.payments[0].txHash, xlmMerchant.payment.txHash);
+  assert.equal(paid.invoice.payments[0].txHash, xlmMerchant.events[0].event.txHash);
   assert.ok(!('key' in paid.invoice) && !('client' in paid.invoice) && !('token' in paid.invoice));
   assert.ok(!JSON.stringify(paid).includes('finance@pine.demo.test'), 'private email excluded from checkout');
   assert.throws(() => demoCheckout('does-not-exist'), /Demo invoice not found/);
@@ -103,10 +108,10 @@ test('demo activity and settlement views stay read-only and never flag historica
   const html = activity(data, helpers, 'all');
   assert.doesNotMatch(html, /updates delayed|data-ack=|data-action="read-all"/i);
 
-  const unpaid = data.invoices.find(b => b.key === 'demo-xlm-a');
+  const unpaid = data.invoices.find(b => b.key === 'demo-usdc-acme');
   assert.ok(unpaid);
   const reminder = reminderText(data, unpaid, helpers);
-  assert.match(reminder, /https:\/\/matchline\.example\.test\/demo\/pay\/demo-xlm-a/);
+  assert.match(reminder, /https:\/\/matchline\.example\.test\/demo\/pay\/demo-usdc-acme/);
 
   const settlementHtml = merchantPanel({
     view: { ...data, asset: 'USDC', merchant: data.receivers.USDC },

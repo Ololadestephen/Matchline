@@ -17,7 +17,9 @@
     "verify:usdc": "node check-usdc.mjs",
     "check": "npm run typecheck && node --check platform/public/app.js && node --check platform/public/wallet.js && node --check platform/public/settlement.js && node --check platform/public/receipts.js && node --check web/public/app.js && npm test",
     "verify:integrity": "node --test platform/integrity.test.ts",
-    "verify:live": "npm run verify:integrity && node platform/verify-live.ts"
+    "verify:live": "npm run verify:integrity && node platform/verify-live.ts",
+    "test:browser": "node browser-check.mjs && node browser-checkout.mjs",
+    "release": "npm run check && npm run test:browser && npm run verify:receipts -- --offline && npm run verify:settlement -- --offline && npm run verify:usdc -- --offline"
   },
   "dependencies": {
     "@fontsource-variable/afacad-flux": "5.3.1",
@@ -27,6 +29,7 @@
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "playwright-core": "1.66.0",
     "typescript": "7.0.2"
   },
   "license": "MIT"

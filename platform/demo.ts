@@ -1,4 +1,4 @@
-import settlement from '../evidence/settlement.json' with { type: 'json' };
+import xlmProof from '../evidence/reconciliation-release.json' with { type: 'json' };
 import usdcPayments from '../evidence/usdc-payments.json' with { type: 'json' };
 import usdcPayout from '../evidence/usdc-payout.json' with { type: 'json' };
 import { sac } from '../invoices.mjs';
@@ -11,12 +11,15 @@ import type { AssetCode } from '../reconciliation/domain.ts';
 // testnet captures in evidence/. Never touches SQLite, never signs or submits
 // transactions, and never fabricates hashes or ledger events.
 
-const [xlmProof] = settlement.merchants;
-const [xlmA, xlmB] = xlmProof.invoices;
+const checkpoint = xlmProof.steps.at(-1)!;
+const xlmReceipts = xlmProof.events.map(({ event }, index) => ({
+  ...xlmProof.journal[index], asset: 'XLM' as AssetCode, ledger: event.ledger,
+  txHash: event.txHash, time: event.ledgerClosedAt,
+}));
 const [usdcA, usdcB, usdcC] = usdcPayments.invoices;
 const [usdcPayB, usdcPayC1, usdcPayC2] = usdcPayments.transfers;
 
-const XLM_CAPTURED = '2026-12-15T09:11:13Z';
+const XLM_CAPTURED = xlmReceipts.at(-1)!.time;
 const USDC_CAPTURED = '2026-12-15T16:50:48Z';
 
 const demoProfile = {
@@ -66,7 +69,7 @@ const demoReceivers = {
     asset: 'XLM' as AssetCode,
     receiver: xlmProof.receiver,
     owner: xlmProof.owner,
-    ledger: xlmProof.checkpoint.ledger,
+    ledger: checkpoint.ledger,
     checked: XLM_CAPTURED,
     stale: 0,
     historical: true,
@@ -86,64 +89,21 @@ const demoReceivers = {
 };
 
 const demoInvoices = [
-  {
-    key: 'demo-xlm-a',
-    token: 'demo-xlm-a',
-    number: 1,
-    asset: 'XLM' as AssetCode,
-    profile: publicBrand,
-    extras: baseExtras('4 Quay Wharf\nLiverpool', xlmA.dueStroops),
-    client: 'demo-harbor',
-    customer: 'Harbor Studio',
-    dueDate: '2026-12-20',
-    note: 'Equal-amount control invoice A (5 XLM). Same amount as INV-0002, different CAP-84 W-address.',
-    items: [{ description: 'Brand identity retainer', quantity: 1, price: '5' }],
-    dueStroops: xlmA.dueStroops,
-    receivedStroops: '0',
-    outstandingStroops: xlmA.dueStroops,
-    overpaidStroops: '0',
-    status: 'Awaiting',
-    created: '2026-12-15T09:00:00Z',
-    issued: '2026-12-15T09:05:00Z',
-    id: xlmA.id,
-    destination: xlmA.destination,
-    afterLedger: xlmA.afterLedger,
-    payments: [],
-    version: null,
-  },
-  {
-    key: 'demo-xlm-b',
-    token: 'demo-xlm-b',
-    number: 2,
-    asset: 'XLM' as AssetCode,
-    profile: publicBrand,
-    extras: baseExtras('88 Market Street\nLondon', xlmB.dueStroops),
-    client: 'demo-pine',
-    customer: 'Pine & Co.',
-    dueDate: '2026-12-29',
-    note: 'Equal-amount invoice B (5 XLM). Cleared by its decoded CAP-84 invoice ID without a memo.',
-    items: [{ description: 'Brand identity retainer', quantity: 1, price: '5' }],
-    dueStroops: xlmB.dueStroops,
-    receivedStroops: xlmB.receivedStroops,
-    outstandingStroops: '0',
-    overpaidStroops: '0',
-    status: 'Paid',
-    created: '2026-12-15T09:01:00Z',
-    issued: '2026-12-15T09:05:30Z',
-    id: xlmB.id,
-    destination: xlmB.destination,
-    afterLedger: xlmB.afterLedger,
-    payments: [{
-      eventId: xlmProof.payment.id,
-      asset: 'XLM' as AssetCode,
-      amount: '50000000',
-      ledger: xlmProof.payment.ledger,
-      txHash: xlmProof.payment.txHash,
-      time: xlmProof.payment.ledgerClosedAt,
-      payer: xlmProof.payer,
-    }],
-    version: null,
-  },
+  ...checkpoint.invoices.map((bill, index) => {
+    const client = demoClients[index];
+    const key = index === 0 ? 'demo-xlm-a' : 'demo-xlm-b';
+    return {
+      ...bill, key, token: key, asset: 'XLM' as AssetCode, profile: publicBrand,
+      extras: baseExtras(client.billingAddress, bill.dueStroops),
+      client: client.id, customer: client.name,
+      note: index === 0 ? 'Paid after INV-0002 cleared. Both invoices were for the same amount.'
+        : 'Two wallets paid this invoice in installments while INV-0001 stayed unpaid.',
+      items: [{ description: 'Brand identity retainer', quantity: 1, price: '5' }],
+      overpaidStroops: '0',
+      payments: xlmReceipts.filter(receipt => receipt.invoiceId === bill.id),
+      version: null,
+    };
+  }),
   {
     key: 'demo-usdc-acme',
     token: 'demo-usdc-acme',
@@ -257,14 +217,6 @@ const demoPayouts = [
     time: usdcPayout.event.ledgerClosedAt,
     amount: '100000000',
   },
-  {
-    eventId: xlmProof.payout.id,
-    asset: 'XLM' as AssetCode,
-    ledger: xlmProof.payout.ledger,
-    txHash: xlmProof.payout.txHash,
-    time: xlmProof.payout.ledgerClosedAt,
-    amount: '50000000',
-  },
 ];
 
 export function demoWorkspace(origin: string) {
@@ -274,7 +226,9 @@ export function demoWorkspace(origin: string) {
     receivers: demoReceivers,
     clients: demoClients,
     invoices: [...demoInvoices].reverse(),
-    unmatched: [],
+    unmatched: xlmReceipts.filter(row => !row.invoiceId).map(row => ({
+      ...row, sentAsset: 'XLM', muxedId: xlmProof.unknown.id,
+    })),
     payouts: demoPayouts,
     acknowledged: [],
     profile: demoProfile,

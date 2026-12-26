@@ -159,7 +159,7 @@ function reconciliationPanel(state, asset, format, number, esc) {
     <div class="spread"><h2>${format(received)} received ${unexplained ? '≠' : '='} ${format(allocated)} allocated + ${format(review)} requiring review</h2>
       <button class="btn secondary" type="button" data-action="journal">Receipt CSV</button></div>
     <p${unexplained ? ' class="late"' : ''}>${format(unexplained)} unexplained · ${format(outstanding)} outstanding · <a href="#receipts">Inspect receipts</a></p>
-    ${timeline ? `<ol>${timeline}</ol>` : ''}
+    ${timeline ? `<ol>${timeline}</ol><small>Recorded Testnet payments · Stellar CLI · Ledger ${esc(receiverFor(state, asset).ledger)}</small>` : ''}
   </section>`;
 }
 
@@ -187,14 +187,14 @@ export function overview(state, { esc, money, icon, number, avatar, overdue, hea
   const receipts = issued.flatMap(bill => bill.payments.map(p => ({
     bill, amount: BigInt(p.amount), date: new Date(p.time),
   }))).sort((a, b) => b.date - a.date);
-  const month = receipts.filter(r => r.date.getUTCMonth() === today.getUTCMonth() &&
+  const month = state.demo ? receipts : receipts.filter(r => r.date.getUTCMonth() === today.getUTCMonth() &&
     r.date.getUTCFullYear() === today.getUTCFullYear());
   const format = amount => esc(money(amount, asset));
   const actions = `<div class="actions ov-actions">
     <select id="overview-asset" aria-label="Overview asset">
       ${[...assets].map(code => `<option value="${esc(code)}"${code === asset ? ' selected' : ''}>${esc(code)}</option>`).join('')}
     </select>
-    ${issued.length ? `<button type="button" class="btn ghost" data-action="export" title="Export all issued ${esc(asset)} invoices">${icon('down')}Export CSV</button>` : ''}
+    ${issued.length ? `<button type="button" class="btn ghost" data-action="export" title="Export all issued ${esc(asset)} invoices">${icon('down')}Invoice CSV</button>` : ''}
     ${state.demo ? '' : link('new', `${icon('plus')}New invoice`)}
   </div>`;
   const more = (route, text) => `<a class="ov-more" href="#${route}">${text}${icon('arrow')}</a>`;

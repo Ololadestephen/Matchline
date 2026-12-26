@@ -73,8 +73,8 @@ export function merchantPanel({ view, source, review, pending, progress, message
     const assetPayouts = (view.payouts ?? []).filter(p => currency(p) === asset);
     const collected = assetPayouts.reduce((sum, p) => sum + BigInt(p.amount), 0n);
     title = 'Recorded testnet settlement';
-    body = `<p class="flow-status"><span class="flow-live">${esc(asset)} receiver verified and settled on Stellar testnet.</span></p>
-      <p>Each currency uses its own permanent Soroban receiver tied to one fixed payout account. In this recorded snapshot, ${esc(xlm(collected.toString(), asset))} was collected to the owner while invoice receipts stayed intact.</p>
+    body = `<p class="flow-status"><span class="flow-live">${esc(asset)} receiver verified on Stellar testnet.</span></p>
+      <p>Each currency uses its own permanent Soroban receiver tied to one fixed payout account. ${collected ? `${esc(xlm(collected.toString(), asset))} was collected to the owner while invoice receipts stayed intact.` : 'No payout was made in this capture.'}</p>
       ${assetLinks}
       <h3 class="flow-subhead">Fixed payout account</h3>
       ${accountLine('Permanent payout account', owner, field)}
