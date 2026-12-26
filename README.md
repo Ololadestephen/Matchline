@@ -81,7 +81,7 @@ Each enabled asset uses its own permanent Soroban receiver contract (`settlement
 4ee973cbaabc8f7df9ae5e9261cd2e730ebf5a1363fea2019c8b95b3ed27bba5
 ```
 
-- **Browser wallet — Varial (experimental):** Available on `npm start` for setup, checkout payment, and owner collection using the [Varial extension](https://docs.varialwallet.com/extension-varial-sdk/installation) (formerly Freighter). All signing happens client-side; Matchline never sees keys or signed envelopes. Pending transaction hashes are stored locally for recovery without double-sending. Live XLM checkout was verified in Brave on December 26, 2026. Varial setup, owner collection and USDC signing remain unverified end to end.
+- **Browser wallet — Varial (experimental):** Available on `npm start` for setup, checkout payment, and owner collection using the [Varial extension](https://docs.varialwallet.com/extension-varial-sdk/installation) (formerly Freighter). All signing happens client-side; Matchline never sees keys or signed envelopes. Pending transaction hashes are stored locally for recovery without double-sending. Live XLM checkout, USDC receiver setup, USDC checkout and USDC collection were verified in Brave on December 26, 2026. XLM receiver setup and collection through Varial remain unverified.
 - **Stellar CLI (verified path):** Recorded transfers used disposable local Stellar CLI identities. Both **Settlement → Advanced details** and checkout's **Pay with Stellar CLI instead** provide `--send=no` simulation commands to verify amounts and W-addresses before sending.
 - **Testnet USDC notes:** Payer and payout owner both need authorized trustlines to Circle's testnet issuer (`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`) plus test XLM for fees. A receiver can only release its bound asset; wrong-asset deposits are flagged under unmatched transfers, never credited, and may not be withdrawable.
 
@@ -95,6 +95,18 @@ A separate local Testnet checkout used invoice ID `13055233692220594415` and one
 | 2 XLM | [6450945](https://stellar.expert/explorer/testnet/tx/158d14f33f6a4412f92dea6def7f309b18178b4ee377265e0ce46efc099e6415) | `0027706597803343872-0000000000` | Paid, 0 XLM due |
 
 The second review defaulted to the 2 XLM remainder. Both receipts survived reload. Rebuilding from the journal with duplicate events in reverse order produced the same 5 XLM allocated, with zero outstanding, requiring review or unexplained.
+
+#### USDC checkout and collection
+
+One Varial Testnet account acted as both payer and fixed payout owner in an isolated local workspace. The CLI supplied 5 test USDC for funding only. Varial signed the [receiver deployment](https://stellar.expert/explorer/testnet/tx/bdcccd9566413d07d73dfd0cc6e8ac740bf4aeceba2253bb47b139b8a00cb321), both payments to invoice `16100487693927209923` and the payout.
+
+| Action | Testnet ledger and explorer | RPC event ID | Invoice due | Receiver balance |
+| --- | --- | --- | --- | --- |
+| Pay 3 USDC | [6451256](https://stellar.expert/explorer/testnet/tx/6eb889963783ae3f26ced47c7b9169a86e0f843747ad9227b624be8cb0622936) | `0027707933538230272-0000000000` | 2 USDC | 3 USDC |
+| Pay 2 USDC | [6451270](https://stellar.expert/explorer/testnet/tx/a213f84ef5e48682329c75e602522a347adc66612818dd382d5a8d65b7b25318) | `0027707993667743744-0000000000` | 0 USDC | 5 USDC |
+| Collect 5 USDC | [6451294](https://stellar.expert/explorer/testnet/tx/206920d3183963fa1540b42bd5c5910445968732360c136aed69d096b83af8e7) | `0027708096746934272-0000000000` | 0 USDC | 0 USDC |
+
+After collection, the owner held 5 test USDC and the receiver held zero. Replaying the journal in reverse order with duplicate events preserved the two receipts, 5 USDC allocated and zero outstanding.
 
 ### Build the Soroban contracts
 
