@@ -27,7 +27,7 @@ function detailRow(label, value, { esc, code }, copyLabel = '') {
 export function receiptCard(transfer, options, helpers) {
   const opts = typeof options === 'boolean' ? { payout: options } : (options ?? {});
   const { payout = false, bill = null, merchant = null, index = 0, total = 0, showInvoice = false } = opts;
-  const { esc, money, icon, code, number } = helpers;
+  const { esc, money, icon, number } = helpers;
   const asset = assetOf(transfer);
   const spec = assets[asset] ?? assets.XLM;
   const verifiedHash = isHash(transfer.txHash);
@@ -49,7 +49,7 @@ export function receiptCard(transfer, options, helpers) {
   const routingNote = payout
     ? 'Collected from your shared payment account to the permanent payout account.'
     : bill?.id
-      ? `Matched ${number(bill)} by its Stellar invoice ID — no memo required.`
+      ? `Matched ${number(bill)} by its Stellar invoice ID. No memo required.`
       : '';
 
   const details = [
@@ -76,7 +76,7 @@ export function receiptCard(transfer, options, helpers) {
         <span class="receipt-pill">${esc(statusTag)}</span>
         ${stepTag}
       </div>
-      ${verifiedHash ? `<a target="_blank" rel="noreferrer" class="txlink" href="${explorerUrl(transfer.txHash)}">Stellar Expert ${icon('external')}</a>` : ''}
+      ${verifiedHash ? `<a target="_blank" rel="noreferrer" class="txlink" href="${explorerUrl(transfer.txHash)}">Stellar Expert</a>` : ''}
     </div>
     <dl class="receipt-facts">
       ${summaryItems.map(([label, display, title]) =>
@@ -86,16 +86,16 @@ export function receiptCard(transfer, options, helpers) {
     <details class="receipt-evidence">
       <summary>Verify on Stellar</summary>
       <div class="receipt-evidence-body">
-        ${verifiedHash ? `<p class="receipt-explorer-note">Independently verify this finalized transfer on <a class="txlink" target="_blank" rel="noreferrer" href="${explorerUrl(transfer.txHash)}">Stellar Expert (testnet) ${icon('external')}</a>.</p>` : ''}
+        ${verifiedHash ? `<p class="receipt-explorer-note">Independently verify this finalized transfer on <a class="txlink" target="_blank" rel="noreferrer" href="${explorerUrl(transfer.txHash)}">Stellar Expert (testnet)</a>.</p>` : ''}
         <dl>${details}</dl>
       </div>
     </details>
   </article>`;
 }
 
-// Unmatched deposit card — never counted toward any invoice balance.
+// Unmatched deposit card. Never counted toward any invoice balance.
 export function unmatchedCard(event, merchant, helpers) {
-  const { esc, money, icon, code } = helpers;
+  const { esc, money } = helpers;
   const receiverAsset = assetOf(event);
   const sentAsset = event.sentAsset || receiverAsset;
   const wrongAsset = Boolean(event.sentAsset && event.sentAsset !== receiverAsset);
@@ -103,7 +103,7 @@ export function unmatchedCard(event, merchant, helpers) {
   const verifiedHash = isHash(event.txHash);
   const reason = event.reason || 'No matching invoice';
   const custodyNote = wrongAsset
-    ? `Sent to the ${receiverAsset} receiver, which can only pay out ${receiverAsset}. Not credited to any invoice — this deposit may not be withdrawable.`
+    ? `Sent to the ${receiverAsset} receiver, which can only pay out ${receiverAsset}. Not credited to any invoice. This deposit may not be withdrawable.`
     : 'Not credited to any invoice. Review the destination and invoice ID before taking action.';
 
   const details = [
@@ -124,7 +124,7 @@ export function unmatchedCard(event, merchant, helpers) {
         <strong class="receipt-amount unmatched-amount">${esc(amountLabel)}</strong>
         <span class="receipt-pill unmatched-pill">Unmatched · Not credited</span>
       </div>
-      ${verifiedHash ? `<a target="_blank" rel="noreferrer" class="txlink" href="${explorerUrl(event.txHash)}">Stellar Expert ${icon('external')}</a>` : ''}
+      ${verifiedHash ? `<a target="_blank" rel="noreferrer" class="txlink" href="${explorerUrl(event.txHash)}">Stellar Expert</a>` : ''}
     </div>
     <dl class="receipt-facts">
       <div><dt>Reason</dt><dd>${esc(reason)}</dd></div>
@@ -163,12 +163,12 @@ export function invoiceProofSection(bill, merchant, { payment = false, pending =
     if (pending) {
       pill = 'Pending confirmation';
       pillClass = 'is-pending';
-      headline = 'Payment submitted — waiting for ledger confirmation';
+      headline = 'Payment submitted. Waiting for ledger confirmation';
       explanation = 'Checking the original transaction on Stellar testnet. A verified receipt appears only after the ledger confirms it.';
     } else if (delayed) {
       pill = 'Tracking delayed';
       pillClass = 'is-stale';
-      headline = `No verified payment up to ledger ${merchant.ledger ?? '—'}`;
+      headline = merchant.ledger ? `No verified payment up to ledger ${merchant.ledger}` : 'No verified payment yet';
       explanation = 'Payment tracking is delayed. Refresh to check Stellar testnet for newer transfers before assuming this invoice is unpaid.';
     }
     return `<section class="proof-section" id="payment-proof" aria-label="Payment status">
@@ -192,12 +192,12 @@ export function invoiceProofSection(bill, merchant, { payment = false, pending =
   let stateLabel = delayed ? 'Last verified · Tracking delayed' : historical ? 'Recorded testnet proof' : 'Confirmed on Stellar testnet';
   let stateClass = delayed ? 'is-stale' : 'is-confirmed';
   let headline = `Paid in full · ${money(bill.receivedStroops, asset)}`;
-  let explanation = `Matched ${ref} by its Stellar invoice ID (${bill.id}) across ${plural(payments.length, 'confirmed transfer')} — not by amount or memo.`;
+  let explanation = `Matched ${ref} by its Stellar invoice ID (${bill.id}) across ${plural(payments.length, 'confirmed transfer')}.`;
 
   if (overpaid) {
     bannerClass = 'is-overpaid';
     headline = `Overpaid by ${money(bill.overpaidStroops, asset)}`;
-    explanation = `${money(bill.receivedStroops, asset)} confirmed against ${money(bill.dueStroops, asset)} due for invoice ID ${bill.id}. Review the excess separately — collection does not issue an automatic refund.`;
+    explanation = `${money(bill.receivedStroops, asset)} confirmed against ${money(bill.dueStroops, asset)} due for invoice ID ${bill.id}. Review the excess separately. Collection does not issue an automatic refund.`;
   } else if (partial) {
     bannerClass = 'is-partial';
     headline = `${money(bill.receivedStroops, asset)} of ${money(bill.dueStroops, asset)} received`;
@@ -214,7 +214,7 @@ export function invoiceProofSection(bill, merchant, { payment = false, pending =
   </div>` : '';
 
   const staleNotice = delayed
-    ? `<p class="proof-stale-note">Confirmed receipts below were verified through ledger ${esc(merchant.ledger)}. Tracking is delayed — refresh to check for newer transfers.</p>`
+    ? `<p class="proof-stale-note">Confirmed receipts below were verified through ledger ${esc(merchant.ledger)}. Tracking is delayed. Refresh to check for newer transfers.</p>`
     : '';
 
   return `<section class="proof-section" id="payment-proof" aria-label="Payment receipts and proof">
@@ -243,7 +243,7 @@ export function invoiceProofSection(bill, merchant, { payment = false, pending =
 // remaining balance (Paid or Overpaid). Replaces the active payment prompt so a
 // viewer sees clear confirmation instead of an invitation to pay again.
 export function checkoutProofAside(bill, merchant, { stale = delayedCheck }, helpers) {
-  const { esc, money, icon, code, number } = helpers;
+  const { esc, money, number } = helpers;
   const asset = assetOf(bill);
   const spec = assets[asset] ?? assets.XLM;
   const delayed = Boolean(merchant?.receiver && !merchant?.historical && stale(merchant));
@@ -260,7 +260,7 @@ export function checkoutProofAside(bill, merchant, { stale = delayedCheck }, hel
     <h2>${overpaid ? 'Excess received' : 'Paid in full'}</h2>
     <p>${overpaid
       ? `${esc(money(bill.receivedStroops, asset))} was confirmed against ${esc(money(bill.dueStroops, asset))} due. Do not send another payment.`
-      : `${esc(money(bill.receivedStroops, asset))} confirmed on Stellar testnet for ${esc(number(bill))}. No balance remains — do not pay again.`}</p>
+      : `${esc(money(bill.receivedStroops, asset))} confirmed on Stellar testnet for ${esc(number(bill))}. No balance remains. Do not pay again.`}</p>
     ${delayed ? `<p class="proof-aside-stale">Last verified at ledger ${esc(merchant.ledger)}. Tracking is delayed; refresh to check for newer activity.</p>` : ''}
     <dl class="proof-aside-facts">
       <div><dt>Paid by</dt><dd>${esc(payerText)}</dd></div>
@@ -269,14 +269,14 @@ export function checkoutProofAside(bill, merchant, { stale = delayedCheck }, hel
       ${latest ? `<div class="fact-wide"><dt>Latest ledger</dt><dd>${esc(latest.ledger)} · ${esc(timestamp(latest.time))}</dd></div>` : ''}
     </dl>
     <div class="actions">
-      ${verifiedHash ? `<a class="btn primary" target="_blank" rel="noreferrer" href="${explorerUrl(latest.txHash)}">Verify on Stellar Expert ${icon('external')}</a>` : ''}
-      <button type="button" class="btn secondary" data-action="proof-jump">${icon('down')}See receipt details</button>
+      ${verifiedHash ? `<a class="btn primary" target="_blank" rel="noreferrer" href="${explorerUrl(latest.txHash)}">Verify on Stellar Expert</a>` : ''}
+      <button type="button" class="btn secondary" data-action="proof-jump">See receipt details</button>
     </div>
   </section>
   <details class="proof-routing">
     <summary>Verification &amp; routing details</summary>
     <dl>
-      ${detailRow('Invoice address (paid — do not resend)', bill.destination, helpers, 'Copy address')}
+      ${detailRow('Invoice address (paid, do not resend)', bill.destination, helpers, 'Copy address')}
       ${detailRow('Decoded invoice ID', bill.id, helpers, 'Copy invoice ID')}
       ${detailRow('Issued', bill.issued, helpers)}
       ${detailRow('Shared receiver contract', merchant?.receiver, helpers, 'Copy receiver')}
@@ -290,7 +290,7 @@ export function checkoutProofAside(bill, merchant, { stale = delayedCheck }, hel
 // Merchant #receipts page with asset/status filters, search, and clean
 // separation between confirmed invoice receipts and unmatched deposits.
 export function receiptsResults(state, helpers, query = '', assetFilter = 'All assets', statusFilter = 'All statuses') {
-  const { esc, money, icon, avatar, number, badge, empty, receiver } = helpers;
+  const { esc, money, avatar, number, badge, empty, receiver } = helpers;
   const q = query.toLowerCase().trim();
   const records = state.invoices
     .flatMap(b => (b.payments ?? []).map((p, i) => ({ b, p, index: i, total: b.payments.length })))
@@ -332,7 +332,6 @@ export function receiptsResults(state, helpers, query = '', assetFilter = 'All a
             <small>${esc(progress)}</small>
           </span>
           ${badge(b)}
-          ${icon('next')}
         </a>
       </div>
       ${receiptCard(p, { bill: b, merchant: m, index, total }, helpers)}

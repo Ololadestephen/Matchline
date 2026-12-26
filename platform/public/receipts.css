@@ -191,7 +191,6 @@
   .receipt-facts { grid-template-columns: minmax(0, 1fr); }
   .proof-banner { padding: 14px; }
   .receipt-entry-head .receipt-link { flex-wrap: wrap; }
-  .receipt-entry-head .receipt-link > .icon { display: none; }
 }
 
 @media print {

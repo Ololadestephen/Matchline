@@ -76,7 +76,7 @@ test('aging includes due today as current and groups balances by client ID, not 
     key: String(i), client: i === 0 ? 'b' : 'a',
   }));
   const html = overview({ ...workspace, invoices }, helpers);
-  for (const [label, total] of [['Current', 3], ['1–30 days', 7], ['31–60 days', 11], ['61–90 days', 15], ['91+ days', 9]]) {
+  for (const [label, total] of [['Current', 3], ['1 to 30 days', 7], ['31 to 60 days', 11], ['61 to 90 days', 15], ['91+ days', 9]]) {
     assert.ok(html.includes(`${label} <small>(${total === 9 ? 1 : 2})</small></span><b>${total} XLM`));
   }
   assert.match(html, /Current name<\/strong><small>8 open invoices.*?44 XLM.*?42 XLM overdue/s);

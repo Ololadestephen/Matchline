@@ -45,18 +45,9 @@ const paths = {
   partial:
     '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 4.8a7.2 7.2 0 0 1 0 14.4Z" fill="currentColor" opacity=".75"/>',
   over: '<path d="M12 4 21 20H3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v5M12 17h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  arrow:
-    '<path d="M4 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-  chevron:
-    '<path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   copy: '<rect x="8" y="8" width="11" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
   link: '<path d="M9.5 14.5 14.5 9.5M8 11l-2.2 2.2a4 4 0 0 0 5.7 5.7l2.2-2.2M16 13l2.2-2.2a4 4 0 0 0-5.7-5.7L10.3 7.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
   plus: '<path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  refresh:
-    '<path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
-  external:
-    '<path d="M8 5H5.5A1.5 1.5 0 0 0 4 6.5v12A1.5 1.5 0 0 0 5.5 20h12a1.5 1.5 0 0 0 1.5-1.5V16M14 4h6v6M20 4 10.5 13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
-  back: '<path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 function icon(name) {
   return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${paths[name]}</svg>`;
@@ -223,7 +214,7 @@ function renderSync(d) {
   const ledger = d.ledger === null ? 'not scanned' : `ledger ${esc(d.ledger)}`;
   setHTML(
     $('#sync'),
-    `${icon('refresh')}<span>${d.checking ? 'Checking now' : d.source === 'online' ? 'Synced' : 'Last available'} · ${ledger} · ${fmtTime(d.lastSuccess)}</span>${retry}`,
+    `<span>${d.checking ? 'Checking now' : d.source === 'online' ? 'Synced' : 'Last available'} · ${ledger} · ${fmtTime(d.lastSuccess)}</span>${retry}`,
   );
 }
 function captureViewState() {
@@ -286,7 +277,6 @@ function rowHtml(row) {
     <span class="row-main"><strong>${esc(title(row))}</strong><span class="client">${esc(subline)}</span></span>
     <span class="money"><strong>${esc(amount)}</strong><span>${esc(sub)}</span></span>
     ${badge(row.status)}
-    <span class="chevron">${icon('chevron')}</span>
   </a>`;
 }
 function renderWorkbench(d) {
@@ -299,7 +289,7 @@ function renderWorkbench(d) {
   const bPaid = invoiceB && d.payments.some((event) => event.invoiceId === invoiceB.id);
   const cta =
     !merchant && invoiceB
-      ? `<div class="cta-row"><a class="btn primary" href="${esc(hrefFor(`${bPaid ? '/receipt' : '/pay'}/${invoiceB.id}`))}">Open invoice B${icon('arrow')}</a></div>`
+      ? `<div class="cta-row"><a class="btn primary" href="${esc(hrefFor(`${bPaid ? '/receipt' : '/pay'}/${invoiceB.id}`))}">Open invoice B</a></div>`
       : '';
   setHTML(
     $('#content'),
@@ -325,7 +315,7 @@ function renderComposer(d) {
         <div><strong>${esc(row.label)}</strong><div class="created-amount">${esc(xlm(row.dueStroops))} test XLM</div></div>
         <div class="actions">
           <button type="button" class="btn secondary" data-copy="${esc(payLink(row))}">${icon('copy')}Copy checkout link</button>
-          <a class="btn secondary" href="${esc(payLink(row))}">Open checkout${icon('arrow')}</a>
+          <a class="btn secondary" href="${esc(payLink(row))}">Open checkout</a>
           <button type="button" class="btn ghost" data-new-invoice>${icon('plus')}New invoice</button>
         </div>
       </div>
@@ -371,7 +361,7 @@ function renderReceipts(d) {
       <span class="row-main"><strong>${esc(label)}</strong><span class="client">${esc(clientName)}</span></span>
       <span class="money"><strong>${esc(xlm(event.amount))} test XLM</strong><span>Ledger ${esc(event.ledger)} · ${esc(fmtTime(event.ledgerClosedAt))}</span></span>
       <span class="badge paid">${icon('check')}Confirmed</span>
-      <span class="chevron">${icon('chevron')}</span>
+
     </a>`;
     })
     .join('');
@@ -406,7 +396,7 @@ function evidenceHtml(row, d) {
           ? `<p class="explain"><strong>This transfer named invoice B.</strong> Matchline uses the invoice identifier encoded in the destination, not an amount-only match.</p>`
           : `<p class="explain">This transfer named invoice ${esc(row.label)} through its muxed destination. Matchline does not use amount-only matching.</p>`;
       return `<article class="transfer" id="event-${esc(event.id)}">
-      <div class="transfer-top"><strong>${esc(xlm(event.amount))} test XLM</strong><span class="badge paid">${icon('check')}Confirmed</span><a class="txlink" href="https://stellar.expert/explorer/testnet/tx/${esc(event.txHash)}" target="_blank" rel="noreferrer">Explorer${icon('external')}</a></div>
+      <div class="transfer-top"><strong>${esc(xlm(event.amount))} test XLM</strong><span class="badge paid">${icon('check')}Confirmed</span><a class="txlink" href="https://stellar.expert/explorer/testnet/tx/${esc(event.txHash)}" target="_blank" rel="noreferrer">Explorer</a></div>
       ${lead}
       <div class="meta"><span>${esc(fmtTime(event.ledgerClosedAt))}</span><span>Ledger ${esc(event.ledger)}</span><span>Invoice ${esc(row.id)}</span></div>
       <details><summary>Technical details</summary><dl>
@@ -430,8 +420,8 @@ function guideHtml(row, d) {
     dir = d.demo ? 'testnet' : 'demo';
   const cmd = `stellar --no-cache --config-dir "$PWD/.local/${dir}" contract invoke --network testnet --source ${alias} --id ${d.assetContract} --send=no -- transfer --from ${d.payer} --to ${row.destination} --amount ${row.outstandingStroops}`;
   const check = checking
-    ? `<div class="pending">${icon('refresh')}<span>Checking payment. Please wait before paying again.</span><button type="button" class="btn small ghost" data-cancel-check>Cancel checking</button></div>`
-    : `<button type="button" class="btn secondary" data-check>${icon('refresh')}Check payment</button>`;
+    ? `<div class="pending"><span>Checking payment. Please wait before paying again.</span><button type="button" class="btn small ghost" data-cancel-check>Cancel checking</button></div>`
+    : `<button type="button" class="btn secondary" data-check>Check payment</button>`;
   return `<section class="panel paypanel" aria-labelledby="pay-guide-title">
     <h2 id="pay-guide-title">Run the test payment</h2>
     <p class="payintro">Fixed remaining amount: <strong>${esc(xlm(row.outstandingStroops))} test XLM</strong>.</p>
@@ -461,20 +451,20 @@ function renderDetail(d) {
   setHTML($('#composer'), '');
   const clientName = ['A', 'B', 'C'].includes(row.label) ? client[row.label] : `Invoice ${shortId(row.id)}`;
   const back = merchant
-    ? `<a class="backlink" href="${page === 'receipt' ? '/receipts' : home}">${icon('back')}${page === 'receipt' ? 'Back to receipts' : 'Back to invoices'}</a>`
+    ? `<a class="backlink" href="${page === 'receipt' ? '/receipts' : home}">${page === 'receipt' ? 'Back to receipts' : 'Back to invoices'}</a>`
     : page === 'receipt'
-      ? `<a class="backlink" href="${esc(share)}/demo">${icon('back')}View demo invoices</a>`
+      ? `<a class="backlink" href="${esc(share)}/demo">View demo invoices</a>`
       : '';
   const merchantCopy = merchant
     ? `<button type="button" class="btn small secondary" data-copy="${esc(payLink(row))}">${icon('link')}Copy checkout link</button>`
     : '';
   const receiptLink =
     d.payments.length && page === 'pay'
-      ? `<a class="btn small ghost" href="${esc(hrefFor(`/receipt/${row.id}`))}">View receipt${icon('arrow')}</a>`
+      ? `<a class="btn small ghost" href="${esc(hrefFor(`/receipt/${row.id}`))}">View receipt</a>`
       : '';
   const checkoutLink =
     page === 'receipt'
-      ? `<a class="btn small secondary" href="${esc(hrefFor(`/pay/${row.id}`))}">View checkout${icon('arrow')}</a>`
+      ? `<a class="btn small secondary" href="${esc(hrefFor(`/pay/${row.id}`))}">View checkout</a>`
       : '';
   const evidence = page === 'receipt' ? evidenceHtml(row, d) : '';
   const actionContent = `${merchantCopy}${receiptLink}${checkoutLink}`;
@@ -495,7 +485,7 @@ function renderDetail(d) {
 function renderWelcome() {
   setHTML(
     $('#intro'),
-    `<section class="landing-hero"><h1>Every payment finds its invoice.</h1><p class="subhead">Give each invoice its own Stellar address. Even when amounts match, only the right invoice clears.</p><a class="btn primary" href="${esc(share)}/demo">Open demo${icon('arrow')}</a><div class="caption">Stellar testnet · No real funds</div></section>`,
+    `<section class="landing-hero"><h1>Every payment finds its invoice.</h1><p class="subhead">Give each invoice its own Stellar address. Even when amounts match, only the right invoice clears.</p><a class="btn primary" href="${esc(share)}/demo">Open demo</a><div class="caption">Stellar testnet · No real funds</div></section>`,
   );
   setHTML($('#composer'), '');
   setHTML(

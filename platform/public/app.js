@@ -38,35 +38,29 @@ const totalsByAsset = (rows, key) => [...new Set(rows.map(assetOf))].map(asset =
   money(sum(rows.filter(row => assetOf(row) === asset), key), asset)).join(' · ') || 'No balance';
 const paths = {
   plus: 'M12 5v14M5 12h14',
-  arrow: 'M4 12h16m-6-6 6 6-6 6',
-  back: 'M20 12H4m6 6-6-6 6-6',
   copy: 'M9 8h11v13H9zM5 16H4V3h11v1',
-  next: 'm9 5 7 7-7 7',
   remove: 'm6 6 12 12M18 6 6 18',
   check: 'm4 12 5 5L20 6',
-  refresh: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
   paper: 'M5 3h14v18l-3-2-4 2-4-2-3 2V3zm4 5h6m-6 4h4',
   moon: 'M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z',
   sun: 'M17 12a5 5 0 1 0-10 0 5 5 0 1 0 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
-  down: 'M12 4v16m-6-6 6 6 6-6',
   menu: 'M3 7h18M3 12h18M3 17h18',
   stellar: 'M5 14a8 8 0 0 1 12-9M19 10a8 8 0 0 1-12 9M2 15 22 4M2 20 22 9',
   chain: 'm10 14 4-4m-6 1-3 3a4 4 0 1 0 5 5l3-3m-2-8 3-3a4 4 0 1 1 5 5l-3 3',
-  external: 'M5 19 19 5M7 5h12v12',
   time: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
   lock: 'M5 10h14v11H5zm3 0V7a4 4 0 1 1 8 0v3m-4 4v3',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
   people: 'M15 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM3 20a8 6 0 0 1 16 0M18 5q5 3 0 6m1 4q3 1 3 5',
   wallet: 'M3 8h18v12H3V7l14-4v5m4 4h-5v4h5',
-  received: 'M5 5v14h14M5 19 19 5',
-  logout: 'M10 4H4v16h6m0-8h11m-5-5 5 5-5 5',
+  received: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6',
+  logout: 'M12 2v10M6 5.5a9 9 0 1 0 12 0',
   eye: 'M2 12q10-16 20 0-10 16-20 0Zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   overview: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
   bell: 'M5 11a7 7 0 0 1 14 0v3l2 4H3l2-4zm5 10h4M12 2v2',
   profile: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 6 0 0 1 16 0',
 };
 const icon = key => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
-const back = (route, label) => `<a class="backlink" href="#${route}">${icon('back')}${esc(label)}</a>`;
+const back = (route, label) => `<a class="backlink" href="#${route}">Back to ${esc(label)}</a>`;
 const link = (route, label) => `<a class="btn primary" href="#${route}">${label}</a>`;
 const badge = b => `<span class="badge ${b.status.toLowerCase()}">${b.status === 'Paid' ? icon('check') : ''}${b.status}</span>`;
 const input = (name, label, attributes, value = '') => `<label>${label}<input name="${name}" ${attributes} value="${esc(value)}"></label>`;
@@ -118,13 +112,13 @@ const sections = { how: 'How it works', example: 'Example', faq: 'FAQ' };
 const homeRoute = page => !payment && !demo && (!page || Object.hasOwn(sections, page));
 const navigation = `${Object.entries(sections).map(([id, label]) => `<a href="#${id}">${label}</a>`).join('')}<a href="/demo">Demo</a>`;
 function landing() {
-  const start = state ? link('overview', `Open workspace ${icon('arrow')}`) : link('signup', `Create a workspace ${icon('arrow')}`);
+  const start = state ? link('overview', `Open workspace`) : link('signup', `Create a workspace`);
   return `<section class="landing-hero">
     <p class="network">${icon('stellar')}Stellar testnet</p>
     <h1>Know what's paid.<br>Account for every <span>payment.<svg viewBox="0 0 350 21" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16Q145-5 344 12M48 17Q200 4 302 15"/></svg></span></h1>
     <p class="subhead">Match installments from different wallets to the right invoice. See what’s still owed and which payments need review.</p>
     <div class="actions">${start}
-      <a class="btn secondary" href="/demo">Explore interactive demo ${icon('arrow')}</a></div>
+      <a class="btn secondary" href="/demo">Explore interactive demo</a></div>
     <p class="caption">Testnet only · XLM and experimental USDC · No account needed for demo</p>
   </section>
   <section class="example sheet" id="example" aria-label="Recorded testnet example">
@@ -132,12 +126,12 @@ function landing() {
     <div class="sample-row labels"><span>Client</span><span>Invoice</span><span>Amount</span><span>Status</span></div>
     ${['Harbor Studio', 'Pine & Co.'].map((name, i) => `<details class="sample">
       <summary class="sample-row"><strong><span class="stamp">${i ? '<svg viewBox="0 0 28 28"><path d="m13 2-9 13h4l-5 8h20l-5-8h4Z"/></svg>' : '<svg viewBox="0 0 28 28"><path d="M2 19 13 3v16Zm14-13 9 13h-9ZM3 21h22l-4 4H7Z"/></svg>'}</span>${name}</strong>
-        <span>INV-000${i+1}</span><b>5 XLM</b>${badge({status:i ? 'Paid' : 'Awaiting'})}${icon('next')}</summary>
+        <span>INV-000${i+1}</span><b>5 XLM</b>${badge({status:i ? 'Paid' : 'Awaiting'})}</summary>
       <p>${i ? '5 XLM received. The transfer in ledger 6260414 carried invoice ID 10250470455958144631.' :
         '5 XLM outstanding. No transfer carried this invoice’s ID, 9381128077377884442.'}</p></details>`).join('')}
     <div class="proof spread"><span>Same amount. Different addresses. Only the second invoice cleared.</span>
-      <span class="actions"><a href="/demo">Explore full demo ${icon('arrow')}</a>
-      <a target="_blank" rel="noreferrer" href="https://stellar.expert/explorer/testnet/tx/b13782e64b34d04671044d09d51bee3ed3a54825f61f332b4fd58e8e1ec14817">View transfer ${icon('external')}</a></span></div>
+      <span class="actions"><a href="/demo">Explore full demo</a>
+      <a target="_blank" rel="noreferrer" href="https://stellar.expert/explorer/testnet/tx/b13782e64b34d04671044d09d51bee3ed3a54825f61f332b4fd58e8e1ec14817">View transfer</a></span></div>
     <small>Illustrative client names. Payment recorded on December 15, 2026.</small>
   </section>
   <section id="how" class="story">
@@ -159,7 +153,7 @@ function landing() {
     </div>
   </section>
   <section class="closing"><h2>${state ? 'Back to your workspace.' : 'Start with your first invoice.'}</h2>
-    ${state ? start : link('signup', `Get started ${icon('arrow')}`)}</section>
+    ${state ? start : link('signup', `Get started`)}</section>
   <footer><a class="brand" href="/"><img src="/mark.svg" alt="" width="30" height="30">Matchline</a>
     ${navigation}<span>Stellar testnet only</span></footer>`;
 }
@@ -178,7 +172,7 @@ function accountView(signup) {
         <button type="button" data-action="reveal" class="icon-btn" aria-label="Show password" aria-pressed="false">${icon('eye')}</button>
       </div>
       ${signup ? '<p class="hint">Save your login somewhere safe. Password recovery isn’t available yet.</p>' : ''}
-      <button class="btn primary" type="submit">${signup ? 'Create workspace' : 'Sign in'}${icon('arrow')}</button>
+      <button class="btn primary" type="submit">${signup ? 'Create workspace' : 'Sign in'}</button>
       <p>${signup ? 'Already have a workspace? <a href="#login">Sign in</a>' : 'New to Matchline? <a href="#signup">Create a workspace</a>'}</p>
     </form>
     <small>${icon('stellar')} Stellar testnet only. Use sample client details.<br>Never enter a wallet secret.</small>
@@ -194,7 +188,7 @@ function syncLine(merchant) {
   }
   return `<div class="sync ${isStale(merchant) ? 'delayed' : ''}" data-asset="${assetOf(merchant)}">
     <span>${assetOf(merchant)} · ${isStale(merchant) ? 'Updates delayed. Last verified' : 'Last checked'}: ${esc(time)} · Ledger ${merchant.ledger}</span>
-    <button class="btn small ghost" data-action="refresh">${icon('refresh')}Refresh</button></div>`;
+    <button class="btn small ghost" data-action="refresh">Refresh</button></div>`;
 }
 function heading(title, action = '') {
   return `<div class="heading"><div><p class="eyebrow">${avatar(state.merchant.name)}${esc(state.merchant.name)}</p><h1>${title}</h1></div>${action}</div>`;
@@ -211,7 +205,7 @@ function invoiceRow(b) {
     <span class="client">${number(b)}</span></span></span>
     <span class="cell-due${overdue(b) ? ' is-late' : ''}">${overdue(b) ? `<b class="late">Overdue · </b>` : ''}${dueDate(b)}</span>
     <span class="money"><strong>${money(b.dueStroops, b.asset)}</strong>${balance ? `<span>${balance}</span>` : ''}</span>
-    ${badge(b)}<span class="chevron">${icon('next')}</span></a>`;
+    ${badge(b)}</a>`;
 }
 function onboarding(first = true) {
   const asset = selectedAsset;
@@ -230,7 +224,7 @@ function onboarding(first = true) {
       <p>${!draft ? 'Start with a private draft. No wallet needed.' : !linked ? `Enable ${esc(asset)} payments to issue your invoice.` : 'Review your draft before creating a private checkout link.'}</p></div>
     <div class="ov-checklist"><div class="spread"><h3>${first ? 'Workspace setup' : `${esc(asset)} setup`}</h3><span>${steps.filter(step => step[2]).length} of 3 complete</span></div>
       <ol>${steps.map(([title, path, done], i) => `<li><a ${path ? `href="#${path}"` : 'aria-disabled="true"'} ${i === next ? 'aria-current="step"' : ''} class="${done ? 'done' : ''}">
-        <span aria-hidden="true">${done ? icon('check') : i + 1}</span>${title}${icon(path ? 'next' : 'lock')}</a></li>`).join('')}</ol>
+        <span aria-hidden="true">${done ? icon('check') : i + 1}</span>${title}${path ? '' : icon('lock')}</a></li>`).join('')}</ol>
       <a class="ov-more" href="#profile">${icon('profile')}Add your logo and billing details</a></div>
   </section>`;
 }
@@ -251,7 +245,7 @@ function invoices() {
   const register = `<div class="invoice-register"><div class="filters">${searchBox('Find a client or invoice')}
       <select id="filter" aria-label="Filter invoices">${['All invoices', 'Outstanding', 'Received', 'Overdue', 'Draft', 'Awaiting', 'Partial', 'Paid', 'Overpaid'].map(v => `<option>${v}</option>`).join('')}</select>
       <select id="sort" aria-label="Sort invoices"><option>Newest first</option><option>Due date</option><option>Largest balance</option></select></div>
-      <div class="register-head" aria-hidden="true"><span>Client</span><span>Due date</span><span>Amount</span><span class="status-head">Status</span><span></span></div>
+      <div class="register-head" aria-hidden="true"><span>Client</span><span>Due date</span><span>Amount</span><span class="status-head">Status</span></div>
       <div class="stack list" id="results"></div></div>`;
   return `${heading('Invoices', `<div class="actions"><select id="invoice-asset" aria-label="Invoice asset">${assetOptions(selectedAsset)}</select>${!demo && mine.length ? link('new', `${icon('plus')}New invoice`) : ''}</div>`)}
     ${strip}${syncLine(receiver(selectedAsset))}
@@ -345,7 +339,7 @@ function editor(bill, client, duplicate = false) {
         <div id="draft-items" class="summary-items"></div>
         <div id="draft-breakdown"></div>
         <strong id="total" aria-live="polite"></strong>
-        <button class="btn primary" type="submit">Save draft${icon('arrow')}</button>
+        <button class="btn primary" type="submit">Save draft</button>
         <a class="cancel-link" href="#${esc(cancel)}">Cancel</a>
         <p class="subtle">${icon('lock')} Drafts stay private until issued. Use sample client details.</p>
       </aside>
@@ -441,13 +435,13 @@ function invoiceView(b) {
   const verifiedCheckout = payment && paid && !wallet.unresolved();
   const actions = b.issued ? `<p class="subtle">${demo ? 'Open this invoice’s read-only demo checkout to see what the client sees.' : 'Anyone with this link can view the invoice. Share it only with your client.'}</p>
     <button type="button" class="btn primary" data-copy="${esc(url)}">${icon('copy')}Copy checkout link</button>
-    <a class="btn secondary" href="${url}"${demo ? '' : ' target="_blank" rel="noreferrer"'}>Open checkout ${icon(demo ? 'arrow' : 'external')}</a>` :
+    <a class="btn secondary" href="${url}"${demo ? '' : ' target="_blank" rel="noreferrer"'}>Open checkout</a>` :
     `<p class="subtle">Review the client and amount. Issuing locks the invoice and creates a private checkout link.</p>
-    ${m.receiver ? `<button class="btn primary" data-action="issue">Issue invoice${icon('arrow')}</button>` : link(`settlement/${asset}`, `Enable ${asset} payments ${icon('arrow')}`)}
+    ${m.receiver ? `<button class="btn primary" data-action="issue">Issue invoice</button>` : link(`settlement/${asset}`, `Enable ${asset} payments`)}
     <a class="btn secondary" href="#edit/${b.key}">Edit draft</a>`;
   const title = !b.issued ? 'Review draft' : !payment ? (demo ? 'Demo checkout' : 'Private checkout') : 'Payment details';
   return `${payment ? `<div class="checkout-title">${icon('lock')} ${demo ? 'Interactive demo invoice' : 'Private invoice'}</div>` : back('invoices', 'Invoices')}
-    ${payment && !paid ? `<button type="button" class="btn primary jump-pay" data-action="pay-jump">${icon('down')}Jump to payment</button>` : ''}
+    ${payment && !paid ? `<button type="button" class="btn primary jump-pay" data-action="pay-jump">Jump to payment</button>` : ''}
     <div class="split invoice-layout">
     <article class="sheet document">
       <div class="spread"><div>${brandHeader({ ...b, merchantName: m.name }, helpers)}<h1>${number(b)}</h1></div>${badge(b)}</div>
@@ -466,7 +460,7 @@ function invoiceView(b) {
       ${b.note ? `<p class="invoice-note"><small>Note</small>${esc(b.note)}</p>` : ''}
       <p class="warning">Stellar testnet only. No real funds. ${asset === 'USDC' ? 'USDC is experimental. ' : ''}Only the merchant’s payout account can collect test ${asset}. Other assets sent here cannot be withdrawn.</p>
       ${invoiceProofSection(b, m, { payment, pending: !demo && payment && wallet.unresolved(), stale: isStale }, helpers)}
-      <div class="actions"><button class="btn secondary small" data-action="pdf">${icon('down')}Download PDF</button>
+      <div class="actions"><button class="btn secondary small" data-action="pdf">Download PDF</button>
         <button class="btn ghost small" data-action="print">${icon('paper')}Print</button></div>
     </article>
     <aside class="sheet payment-tools">
@@ -479,7 +473,7 @@ function invoiceView(b) {
         <span class="wallet-label">Interactive demo · Stellar testnet · ${esc(asset)}</span>
         <h3>Read-only checkout</h3>
         <p>This unpaid control invoice demonstrates equal-amount separation via its CAP-84 W-address. Create a free workspace to issue live invoices and pay with Varial or Stellar CLI.</p>
-        <a class="btn primary" href="/#signup">Create your own workspace ${icon('arrow')}</a>
+        <a class="btn primary" href="/#signup">Create your own workspace</a>
       </section>` : ''}
       ${payment && !demo && (!isStale(m) || wallet.unresolved()) ? wallet.panel() : ''}
       ${payment && !demo && !paid && !wallet.unresolved() ? payerGuide(b, m) : ''}
@@ -533,7 +527,7 @@ function render() {
         <div class="demo-bar-copy"><span class="demo-pill">${payment ? 'Demo checkout' : 'Interactive demo'}</span>
           <span>Recorded Stellar testnet proofs · Read-only ${payment ? 'client view' : 'workspace (no account needed)'}.</span></div>
         <div class="demo-bar-actions">
-          ${payment ? `<a class="btn secondary" href="/demo#invoices">${icon('back')}Demo workspace</a>` : ''}
+          ${payment ? `<a class="btn secondary" href="/demo#invoices">Back to demo</a>` : ''}
           <a class="btn primary" href="/#signup">Create workspace</a>
           <a class="demo-exit" href="/">Home</a>
         </div>
@@ -550,7 +544,7 @@ function render() {
   document.body.className = home ? 'home' : merchant ? 'merchant' : payment ? 'checkout' : 'entry';
   const readOnlyNotice = () => empty('Read-only interactive demo',
     'Creating drafts, managing clients and editing business profiles are enabled in your own free Stellar testnet workspace.',
-    `<div class="actions"><a class="btn primary" href="/#signup">Create your own workspace ${icon('arrow')}</a><a class="btn secondary" href="#overview">Back to overview</a></div>`);
+    `<div class="actions"><a class="btn primary" href="/#signup">Create your own workspace</a><a class="btn secondary" href="#overview">Back to overview</a></div>`);
   if (payment) main.innerHTML = invoiceView(state.invoice);
   else if (home) main.innerHTML = landing();
   else if (!state) main.innerHTML = accountView(page === 'signup');

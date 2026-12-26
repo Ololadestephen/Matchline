@@ -78,7 +78,7 @@ export function reminder(state, b, helpers) {
   </details>`;
 }
 
-function evidence(events, asset, bill, payout, receiver, { esc, icon, money }) {
+function evidence(events, asset, bill, payout, receiver, { esc, money }) {
   if (!events.length) return '';
   const field = (label, value) => `<dt>${label}</dt><dd><code>${esc(value ?? 'Not recorded')}</code></dd>`;
   return `<details class="activity-evidence">
@@ -89,7 +89,7 @@ function evidence(events, asset, bill, payout, receiver, { esc, icon, money }) {
     ${events.map(event => `<section class="activity-transfer">
       <div class="spread">
         <strong>${event.amount == null ? 'Amount unknown' : esc(money(event.amount, asset))} · Ledger ${esc(event.ledger)}</strong>
-        ${/^[a-f0-9]{64}$/i.test(event.txHash) ? `<a class="txlink" href="https://stellar.expert/explorer/testnet/tx/${esc(event.txHash)}" target="_blank" rel="noreferrer">Stellar Expert ${icon('external')}</a>` : ''}
+        ${/^[a-f0-9]{64}$/i.test(event.txHash) ? `<a class="txlink" href="https://stellar.expert/explorer/testnet/tx/${esc(event.txHash)}" target="_blank" rel="noreferrer">Stellar Expert</a>` : ''}
       </div>
       <p class="subtle">${esc(timestamp(event.time))}</p>
       <dl>${payout ? '' : field('Payer', event.payer)}
@@ -106,7 +106,7 @@ function item(state, row, helpers) {
   let title, status, description, value, symbol;
   if (bill) {
     symbol = avatar(bill.customer);
-    title = `<a href="#invoice/${esc(bill.key)}">${esc(bill.customer)} · ${esc(number(bill))}${icon('next')}</a>`;
+    title = `<a href="#invoice/${esc(bill.key)}">${esc(bill.customer)} · ${esc(number(bill))}</a>`;
     const due = { overdue: 'Overdue', today: 'Due today', soon: 'Due soon', later: 'Awaiting' }[phase];
     status = row.excess ? 'Overpaid' : !row.unpaid ? 'Paid' :
       row.partial ? `Partial${phase === 'later' ? '' : ` · ${due}`}` : due;
@@ -119,7 +119,7 @@ function item(state, row, helpers) {
     if (!receiver?.receiver || (!receiver.historical && stale(receiver))) description += ' · Last known balance';
   } else if (event) {
     symbol = `<span class="tile tile-${payout ? 'b' : 'a'}">${icon(payout ? 'wallet' : 'search')}</span>`;
-    title = payout ? `<a href="#settlement/${esc(asset)}">Owner payout${icon('next')}</a>` : 'Unmatched transfer';
+    title = payout ? `<a href="#settlement/${esc(asset)}">Owner payout</a>` : 'Unmatched transfer';
     status = payout ? 'Collected' : 'Unmatched';
     value = event.amount == null ? 'Amount unknown' : esc(money(event.amount, event.sentAsset || asset));
     description = payout ? 'Collected to the fixed payout account' :
@@ -133,7 +133,7 @@ function item(state, row, helpers) {
     title = `${esc(asset)} updates delayed`;
     status = 'Stale';
     description = `Last verified: ${esc(timestamp(receiver.checked))} · Ledger ${esc(receiver.ledger ?? 'unknown')}. Refresh before sharing reminders.`;
-    value = `<button type="button" class="btn secondary small" data-asset="${esc(asset)}" data-action="refresh">${icon('refresh')}Refresh</button>`;
+    value = `<button type="button" class="btn secondary small" data-asset="${esc(asset)}" data-action="refresh">Refresh</button>`;
   }
   const review = read ? (attention ? 'Reviewed' : 'Read') : attention ? 'Mark reviewed' : 'Mark read';
   return `<article class="activity-item">

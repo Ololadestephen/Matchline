@@ -44,7 +44,6 @@ details.ov-reports:not([open]) > .ov-grid { display: none; }
 .ov-grid h3 { font: 600 14px/1.5 var(--body); color: var(--slate); letter-spacing: 0; margin-bottom: 6px; }
 .ov-grid .spread { gap: 4px 12px; }
 .ov-more { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-size: 14px; font-weight: 500; color: var(--accent); }
-.ov-more .icon { width: 16px; }
 .ov-more:hover { text-decoration: underline; }
 .ov-grid details { font-size: 14px; color: var(--slate); max-height: 24rem; overflow-y: auto; }
 .ov-grid summary:focus-visible { outline-offset: -3px; }
@@ -86,20 +85,18 @@ details.ov-reports:not([open]) > .ov-grid { display: none; }
 .ov-values a { text-align: center; font-size: 14px; }
 
 .ov-row {
-  display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) minmax(0, auto) auto;
+  display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
   gap: 12px; font-size: 15px; color: var(--ink); text-decoration: none; padding: 10px 0;
 }
 .ov-row + .ov-row { border-top: 1px solid var(--line); }
 .ov-row .tile { width: 38px; height: 38px; font-size: 21px; border-radius: 12px; }
 .ov-row strong { font-weight: 600; }
 .ov-row small { display: block; color: var(--slate); font-size: 13px; }
-.ov-row .icon { width: 15px; color: var(--muted); }
 .ov-row:hover strong { text-decoration: underline; color: var(--accent); }
 
 @media (max-width: 950px) {
   .ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .ov-row { gap: 8px; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); }
-  .ov-row .icon { display: none; }
 }
 @media (max-width: 760px) {
   .ov-actions { gap: 8px; }
@@ -114,7 +111,6 @@ details.ov-reports:not([open]) > .ov-grid { display: none; }
 }
 @media (max-width: 430px) {
   .heading .ov-actions .btn { padding-inline: 12px; gap: 5px; }
-  .ov-actions .ghost .icon { display: none; }
   #overview-period { padding-inline: 8px; font-size: 13px; }
   .ov-row .tile { width: 32px; height: 32px; font-size: 18px; }
   .ov-ticks { font-size: 12px; }
@@ -163,7 +159,6 @@ details.ov-reports:not([open]) > .ov-grid { display: none; }
 .ov-checklist li a.done > span:first-child { background: #dcf6e9; color: #116243; }
 .ov-checklist li a[aria-disabled] { color: var(--muted); cursor: default; }
 .ov-checklist .ov-more { font-size: 14px; }
-.ov-checklist .ov-more .icon { width: 15px; }
 .ov-drafts h2 { font-size: 24px; }
 
 /* Priority panels */

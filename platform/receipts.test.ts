@@ -111,7 +111,7 @@ test('receiptCard shows who paid, what was paid, invoice ID and full verifiable 
   assert.match(html, /Confirmed · Testnet/);
   assert.ok(html.includes(shortId(xlmMerchant.payer)), 'shortened payer shown without opening details');
   assert.ok(html.includes(xlmB.id), 'decoded CAP-84 invoice ID visible');
-  assert.match(html, /Matched INV-0002 by its Stellar invoice ID — no memo required/);
+  assert.match(html, /Matched INV-0002 by its Stellar invoice ID\. No memo required/);
   assert.ok(html.includes(`https://stellar.expert/explorer/testnet/tx/${xlmMerchant.payment.txHash}`));
   assert.match(html, /Verify on Stellar/);
   assert.ok(html.includes(xlmMerchant.payer), 'full payer inside details');
@@ -162,7 +162,7 @@ test('invoiceProofSection distinguishes draft, awaiting, pending, stale, partial
 
   const pending = invoiceProofSection(awaitingBill, freshXlm, { pending: true, stale: () => false }, helpers);
   assert.match(pending, /Pending confirmation/);
-  assert.match(pending, /waiting for ledger confirmation/);
+  assert.match(pending, /Payment submitted\. Waiting for ledger confirmation/);
 
   const staleAwaiting = invoiceProofSection(awaitingBill, freshXlm, { stale: () => true }, helpers);
   assert.match(staleAwaiting, /Tracking delayed/);
@@ -213,7 +213,7 @@ test('checkoutProofAside confirms paid and overpaid invoices without inviting an
   assert.ok(paidAside.includes(xlmB.id));
   assert.ok(paidAside.includes(`https://stellar.expert/explorer/testnet/tx/${xlmMerchant.payment.txHash}`));
   assert.match(paidAside, /data-action="proof-jump"/);
-  assert.match(paidAside, /Invoice address \(paid — do not resend\)/);
+  assert.match(paidAside, /Invoice address \(paid, do not resend\)/);
   assert.doesNotMatch(paidAside, /#invoice\/|#client\/|private@/);
 
   const overpaidAside = checkoutProofAside({

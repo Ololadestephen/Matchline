@@ -21,14 +21,14 @@ export function clientAccount(invoices, id, overdue) {
   return { bills, open, payments, balances };
 }
 
-function directoryRow(c, { open, drafts }, { esc, icon, avatar, overdue, totalsByAsset }) {
+function directoryRow(c, { open, drafts }, { esc, avatar, overdue, totalsByAsset }) {
   const late = open.filter(overdue).length;
   const status = late ? `<span class="late">${late} overdue</span>` :
     open.length ? `${open.length} open` : drafts ? `${drafts} draft${drafts === 1 ? '' : 's'}` : 'No balance';
   return `<a class="row client-row" href="#client/${c.id}">${avatar(c.name)}
     <span class="row-main"><strong>${esc(c.name)}</strong><span class="client">${esc(c.email || 'No email')}</span></span>
     <span class="money"><strong>${open.length ? totalsByAsset(open, 'outstandingStroops') : ''}</strong><span>${status}</span></span>
-    <span class="chevron">${icon('next')}</span></a>`;
+</a>`;
 }
 
 export function clientResults(state, helpers, query = '', filter = 'All clients') {
@@ -99,7 +99,7 @@ export function clientProfile(state, client, tab, helpers) {
   const content = () => {
     if (current === 'payments') {
       return payments.length ? `<div class="stack client-history">${payments.map(({ bill, payment }) =>
-        `<section class="sheet"><a class="receipt-link" href="#invoice/${bill.key}">${avatar(bill.customer)}<b>${esc(number(bill))}</b>${icon('next')}</a>${receipt(payment, { bill })}</section>`).join('')}</div>` :
+        `<section class="sheet"><a class="receipt-link" href="#invoice/${bill.key}">${avatar(bill.customer)}<b>${esc(number(bill))}</b></a>${receipt(payment, { bill })}</section>`).join('')}</div>` :
         empty('No payments yet', 'Confirmed testnet payments from this client will appear here with their receipts.');
     }
     if (current === 'reminders') {
@@ -108,7 +108,7 @@ export function clientProfile(state, client, tab, helpers) {
         return receiver && helpers.stale(receiver);
       }) ? `<p class="subtle">Some balances are delayed. Refresh before sharing a reminder.</p>` : '';
       return open.length ? `${delayedHint}<div class="stack client-history">${open.map(bill => `
-        <section class="sheet client-reminder"><a class="receipt-link" href="#invoice/${bill.key}">${avatar(bill.customer)}<b>${esc(number(bill))}</b>${icon('next')}</a>
+        <section class="sheet client-reminder"><a class="receipt-link" href="#invoice/${bill.key}">${avatar(bill.customer)}<b>${esc(number(bill))}</b></a>
           <p class="reminder-balance"><strong>${esc(money(bill.outstandingStroops, assetOf(bill)))}</strong> remaining ·
             ${overdue(bill) ? `<span class="late">overdue since</span>` : 'due'} ${esc(new Date(`${bill.dueDate}T00:00:00Z`).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }))}</p>
           ${reminder(state, bill, helpers)}</section>`).join('')}</div>` :

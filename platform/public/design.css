@@ -129,11 +129,10 @@ details { border-top: 1px solid var(--line); }
 summary { cursor: pointer; list-style: none; padding: 15px 0; font-weight: 500; }
 summary::-webkit-details-marker { display: none; }
 summary:not(.sample-row) { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-summary:not(.sample-row)::after { content: '+'; font: 400 25px/1 var(--display); }
-details[open] > summary:not(.sample-row)::after { content: '\2212'; }
+summary::after { content: '+'; font: 400 25px/1 var(--display); }
+details[open] > summary::after { content: '×'; }
 summary:hover, .proof a, .txlink { color: var(--accent); }
-.sample-row > .icon { color: var(--muted); width: 16px; }
-details[open] > .sample-row > .icon { transform: rotate(90deg); }
+summary.sample-row::after { text-align: center; }
 .sample p, .faq details p { color: var(--slate); margin: 0 0 20px; }
 .example .proof { border-top: 1px solid var(--line); padding-top: 17px; font-size: 14px; color: var(--slate); }
 .proof a { text-decoration: none; font-weight: 600; }
@@ -226,7 +225,7 @@ footer .brand { margin-right: auto; }
   .sample-row .badge { grid-column: 3; gap: 4px; padding: 5px 8px; }
   .stamp { width: 28px; height: 28px; margin-bottom: -17px; }
   .stamp svg { width: 18px; }
-  .sample-row > .icon, .labels { display: none; }
+  summary.sample-row::after, .labels { display: none; }
   .sample:first-of-type { margin-top: 14px; }
   .example .proof { gap: 8px; }
   .faq summary { font-size: 17px; }
@@ -236,6 +235,6 @@ footer .brand { margin-right: auto; }
 }
 @media (max-width: 370px) {
   .landing-hero .btn { padding: 0 11px; font-size: 13px; }
-  .landing-hero .btn .icon, .sample-row .stamp { display: none; }
+  .sample-row .stamp { display: none; }
   .sample-row > span:nth-child(2) { padding-left: 0; }
 }

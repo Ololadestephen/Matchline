@@ -32,7 +32,7 @@ function activity(receipts, today, period) {
 function balances(state, open, today, overdue) {
   const names = new Map((state.clients ?? []).map(c => [c.id, c.name]));
   const clients = new Map();
-  const ages = ['Current', '1–30 days', '31–60 days', '61–90 days', '91+ days']
+  const ages = ['Current', '1 to 30 days', '31 to 60 days', '61 to 90 days', '91+ days']
     .map(label => ({ label, amount: 0n, invoices: 0 }));
   const late = [], upcoming = [];
   for (const bill of open) {
@@ -70,7 +70,7 @@ function chart(buckets, period, format, icon) {
   const start = buckets[0].label, end = buckets.at(-1).label;
   const title = `<div class="spread"><h2>Payment activity</h2>${select}</div>`;
   if (!peak) return `${title}<div class="ov-quiet">${icon('received')}
-    <strong>No payments recorded</strong><p>${start} – ${end} · UTC</p></div>`;
+    <strong>No payments recorded</strong><p>${start} to ${end} · UTC</p></div>`;
   const unit = period === '12mo' ? 'month' : 'day';
   const active = buckets.filter(b => b.payments);
   return `${title}
@@ -96,7 +96,7 @@ function chart(buckets, period, format, icon) {
 
 function collection(billed, applied, format) {
   const rate = percent(applied, billed);
-  const label = !billed ? '—' : !rate && applied ? '&lt;0.01%' : `${rate}%`;
+  const label = !billed ? 'N/A' : !rate && applied ? '&lt;0.01%' : `${rate}%`;
   return `<h2>Collection rate</h2>
     <div class="ov-rate-row">
       <div class="ov-ring">
@@ -194,14 +194,14 @@ export function overview(state, { esc, money, icon, number, avatar, overdue, hea
     <select id="overview-asset" aria-label="Overview asset">
       ${[...assets].map(code => `<option value="${esc(code)}"${code === asset ? ' selected' : ''}>${esc(code)}</option>`).join('')}
     </select>
-    ${issued.length ? `<button type="button" class="btn ghost" data-action="export" title="Export all issued ${esc(asset)} invoices">${icon('down')}Invoice CSV</button>` : ''}
+    ${issued.length ? `<button type="button" class="btn ghost" data-action="export" title="Export all issued ${esc(asset)} invoices">Invoice CSV</button>` : ''}
     ${state.demo ? '' : link('new', `${icon('plus')}New invoice`)}
   </div>`;
-  const more = (route, text) => `<a class="ov-more" href="#${route}">${text}${icon('arrow')}</a>`;
+  const more = (route, text) => `<a class="ov-more" href="#${route}">${text}</a>`;
   const row = (route, name, detail, amount, caption = '') =>
     `<a class="ov-row" href="#${esc(route)}">${avatar(name)}
       <span><strong>${esc(name)}</strong><small>${detail}</small></span>
-      <span><strong>${format(amount)}</strong>${caption && `<small>${caption}</small>`}</span>${icon('next')}</a>`;
+      <span><strong>${format(amount)}</strong>${caption && `<small>${caption}</small>`}</span></a>`;
 
   // Workspace setup or a quiet asset: focused start, never a wall of zeros.
   const drafts = state.invoices.filter(b => !b.issued && assetOf(b) === asset);

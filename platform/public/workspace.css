@@ -48,6 +48,11 @@ body:not(.home) .sky::after { background: linear-gradient(transparent, var(--pag
 .rule { border-top: 1px solid var(--line); padding-top: 22px; }
 form label { display: grid; gap: 6px; font-size: 14px; color: var(--slate); font-weight: 600; text-align: left; min-width: 0; }
 input, select { font: 400 16px var(--body); color: var(--ink); background: var(--page); border: 1px solid var(--line); width: 100%; border-radius: 11px; height: 46px; padding: 0 13px; min-width: 0; }
+select { appearance: none; cursor: pointer; text-overflow: ellipsis; }
+select:hover { border-color: var(--accent); }
+input[type=number] { appearance: textfield; }
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button { appearance: none; margin: 0; }
 input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 input::placeholder { color: var(--muted); }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -91,7 +96,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .invoice-register .list { border: 0; border-top: 1px solid var(--line); border-radius: 0 0 20px 20px; box-shadow: none; background: transparent; }
 .invoice-register .row:last-child { border-radius: 0 0 19px 19px; }
 .invoice-register .empty { border-radius: 0 0 19px 19px; background: transparent; }
-.row { display: grid; grid-template-columns: auto 1.2fr 1fr 112px auto; align-items: center; gap: 16px; padding: 21px 26px; text-decoration: none; }
+.row { display: grid; grid-template-columns: auto 1.2fr 1fr 112px; align-items: center; gap: 16px; padding: 21px 26px; text-decoration: none; }
 .invoice-register {
   margin-top: 16px; background: var(--paper); border: 1px solid var(--line);
   border-radius: 20px; box-shadow: var(--shadow);
@@ -99,14 +104,14 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .invoice-register .filters { margin: 0; padding: 16px 18px 12px; }
 .invoice-register .filters input, .invoice-register .filters select { background: var(--page); }
 .register-head {
-  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr) 108px 16px;
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr) 108px;
   gap: 16px; padding: 4px 26px 8px; font-size: 12px; font-weight: 600; letter-spacing: .04em;
   text-transform: uppercase; color: var(--muted);
 }
 .register-head[hidden] { display: none; }
 .register-head span:nth-child(3), .register-head .status-head { text-align: right; }
 .register-row {
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr) 108px 16px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr) 108px;
   padding-block: 17px;
 }
 .register-row .cell-client { display: flex; align-items: center; gap: 14px; min-width: 0; }
@@ -114,7 +119,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .register-row .cell-due .late { color: var(--amber); }
 .register-row .money strong { font-size: 16px; }
 .register-row .badge { justify-self: end; }
-.client-row { grid-template-columns: auto 1.2fr 1fr auto; }
+.client-row { grid-template-columns: auto 1.2fr 1fr; }
 .row:first-child { border-radius: 19px 19px 0 0; }
 .row:last-child { border-radius: 0 0 19px 19px; }
 .row:only-child { border-radius: inherit; }
@@ -128,8 +133,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .money { text-align: right; }
 .row strong { font-size: 17px; font-weight: 600; }
 .client, .money span, .subtle { color: var(--slate); font-size: 14px; }
-.row .badge, .chevron { justify-self: end; }
-.chevron { color: var(--muted); }
+.row .badge { justify-self: end; }
 .tile { font: 600 24px var(--display); display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 14px; color: #1b4357; }
 .tile-a { background: #ffdfc0; }
 .tile-b { background: #d6e7ff; }
@@ -177,7 +181,6 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .transfer .subtle { margin-block: 10px 14px; }
 .transfer summary { padding-bottom: 0; }
 .txlink { gap: 4px; font-weight: 500; font-size: 14px; }
-.txlink .icon { width: 16px; }
 .txlink:hover { text-decoration: underline; }
 .transfer dl { margin-top: 16px; }
 dt { font-size: 13px; font-weight: 600; color: var(--slate); }
@@ -238,7 +241,6 @@ button:focus-visible { outline-offset: 2px; }
   .row strong { font-size: 15px; }
   .client, .money span { font-size: 12px; }
   .tile { width: 36px; height: 36px; font-size: 20px; }
-  .chevron { display: none; }
   .merchant nav { justify-content: space-between; }
   .merchant nav a { font-size: 14px; }
   .entry .bar .network { display: none; }

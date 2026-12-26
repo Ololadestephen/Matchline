@@ -113,7 +113,7 @@ export function merchantPanel({ view, source, review, pending, progress, message
     title = 'Choose a payment asset';
     body = `<p class="flow-connected"><span class="flow-dot" aria-hidden="true"></span>Varial connected on Stellar testnet</p>
       ${accountLine('Connected account', source, field)}
-      <p>Each currency you enable gets its own payment account, permanently tied to this wallet — only this wallet can collect. Network fees are paid in test XLM.</p>
+      <p>Each currency you enable gets its own payment account, permanently tied to this wallet. Only this wallet can collect. Network fees are paid in test XLM.</p>
       ${assetLinks}${usdcNote}
       ${!busy ? `<div class="actions">${button('prepare', `Review ${asset} setup`)}${button('reset', 'Disconnect', 'ghost')}</div>` : ''}`;
   } else if (delayed) {

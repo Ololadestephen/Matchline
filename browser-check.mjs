@@ -46,6 +46,9 @@ try {
   }
 
   async function checkOverflow(page, tag) {
+    const text = await page.locator('body').innerText();
+    assert.doesNotMatch(text, /[\u2013\u2014\u2190-\u21ff\u2794-\u27bf]/u, tag);
+    assert.equal(await page.locator('svg path[d="undefined"]').count(), 0, tag);
     const over = await page.evaluate(() =>
       Math.max(document.documentElement.scrollWidth - innerWidth, document.body.scrollWidth - innerWidth),
     );

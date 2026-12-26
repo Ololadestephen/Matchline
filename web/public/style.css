@@ -334,10 +334,6 @@ h1 {
   background: #fee6dc;
   color: #8c3116;
 }
-.chevron {
-  color: #6f8fa1;
-  flex: 0 0 auto;
-}
 .created strong,
 .metric strong,
 .client,
@@ -663,7 +659,7 @@ summary::after {
   font-size: 20px;
 }
 details[open] > summary::after {
-  content: '−';
+  content: '×';
 }
 details dl {
   display: grid;
@@ -1038,11 +1034,6 @@ body[data-page='welcome'] main {
     min-width: 96px;
     font-size: 13px;
     padding: 5px 9px;
-  }
-  .chevron {
-    grid-column: 3;
-    grid-row: 2;
-    justify-self: end;
   }
   form {
     grid-template-columns: 1fr;
