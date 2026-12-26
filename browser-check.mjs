@@ -85,7 +85,9 @@ try {
     await page.waitForSelector('.ov-dashboard');
     assert.equal(new URL(page.url()).pathname, '/demo');
     assert.match(await page.innerText('#demo-banner'), /Interactive demo/);
-    assert.match(await page.innerText('main'), /Recorded testnet snapshot/);
+    assert.match(await page.innerText('#demo-banner'), /Read-only · Recorded testnet payments/);
+    assert.equal(await page.locator('.ov-follow, .ov-recent, .overview.ov-band').count(), 0);
+    assert.equal(await page.locator('.is-historical').count(), 1);
     assert.doesNotMatch(await page.innerText('main'), /Updates delayed/);
     const panel = await page.innerText('.reconciliation');
     assert.ok(panel.includes('11 XLM received = 10 XLM allocated + 1 XLM requiring review'));
@@ -142,7 +144,8 @@ try {
     await page.waitForSelector('.proof-aside');
     const paidCheckout = await page.innerText('body');
     assert.match(paidCheckout, /Demo checkout/);
-    assert.match(paidCheckout, /Paid in full/);
+    assert.equal(paidCheckout.match(/Paid in full/g)?.length, 1);
+    assert.match(paidCheckout, /Do not pay again/);
     assert.match(paidCheckout, /Recorded testnet proof/);
     assert.ok(
       !paidCheckout.includes('finance@pine.demo.test'),

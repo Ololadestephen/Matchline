@@ -74,7 +74,7 @@ export function reminder(state, b, helpers) {
     <summary>Preview reminder</summary>
     <p class="reminder-message">${esc(message)}</p>
     <div class="spread">${copy(message, 'Copy reminder')}
-      <small>${icon('lock')} Share only with this client. Nothing is sent automatically.</small></div>
+      <small>${icon('lock')} Share privately. Nothing is sent automatically.</small></div>
   </details>`;
 }
 
@@ -174,12 +174,7 @@ export function activity(state, helpers, tab = 'all') {
     <div role="navigation" aria-label="Activity filters" class="activity-tabs">
       ${Object.entries(tabs).map(([key, [label, list]]) => `<a href="#activity${key === 'all' ? '' : '/' + key}" ${tab === key ? 'aria-current="page"' : ''}>${label} <span>${list.length}</span></a>`).join('')}
     </div>
-    <p class="subtle activity-hint">${state.demo ?
-      'Read-only demo snapshot of recorded Stellar testnet activity. Expand any row to verify its transfer or preview a client reminder.' :
-      tab === 'reminders' ?
-      'Copy a private reminder for each client. Refresh delayed balances first. Matchline never sends messages.' :
-      tab === 'payments' ? 'Payments are grouped by invoice. Expand a row to check each testnet transfer.' :
-      'Marking an item read never changes a balance or removes it from Needs attention.'}</p>
+    ${tab === 'reminders' ? '<p class="subtle activity-hint">Refresh delayed balances before sharing reminders.</p>' : ''}
     ${visible.length ? `<div class="stack list">${visible.map(row => item(state, row, helpers)).join('')}</div>` :
       `<div class="empty">${icon('paper')}<strong>${empty}</strong><p>${hint}</p><a class="btn secondary" href="#invoices">View invoices</a></div>`}`;
 }

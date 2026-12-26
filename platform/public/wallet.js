@@ -104,10 +104,10 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
       const full = due.slice(0, -7) + ('.' + due.slice(-7)).replace(/0+$/, '').replace(/\.$/, '');
       body = `<dl>${field('Connected account', source)}</dl>
         <label>Payment amount (${asset})<input id="installment" inputmode="decimal" maxlength="20" value="${esc(selected ?? full)}"></label>
-        <p>Pay in full or enter a smaller amount. The balance updates after confirmation.</p>
+        <p>Enter the full amount or a partial payment.</p>
         ${!progress ? `<div class="actions">${button('prepare', 'Check and review')}${button('reset', 'Disconnect', 'ghost')}</div>` : ''}`;
     } else {
-      body = `<p>Use a funded testnet account in Varial (formerly Freighter). Connecting does not sign or send anything.</p>
+      body = `<p>Connect a funded Varial testnet account. Connecting signs nothing.</p>
         ${!progress ? button('connect', 'Connect Varial') : ''}`;
     }
     return `<section class="wallet" aria-label="Browser wallet">

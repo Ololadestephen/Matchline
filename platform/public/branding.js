@@ -39,7 +39,7 @@ export function profileForm(profile, { esc, icon, input }) {
   const logo = inlineLogo(profile?.logo);
   return `<form class="sheet business-profile" method="post" data-form="profile">
     <div><h1>Business profile</h1>
-      <p class="subtle">Anyone with a checkout link can see the business details on that invoice.</p></div>
+      <p class="subtle">These details appear on client invoices.</p></div>
     <div class="logo-editor">
       <div class="logo-frame">
         <img class="business-logo" alt="Business logo preview" ${logo ? `src="${esc(logo)}"` : 'hidden'}>
@@ -62,14 +62,14 @@ export function profileForm(profile, { esc, icon, input }) {
     ${textarea('address', 'Business address', profile?.address, esc)}
     ${input('country', 'Country', 'maxlength="80" autocomplete="country-name"', profile?.country)}
     <div class="rule"><h2>Invoice defaults</h2>
-      <p class="subtle">New invoices use these settings. Issued invoices won’t change.</p></div>
+      <p class="subtle">Changes apply to new invoices only.</p></div>
     <div class="columns">
       ${input('prefix', 'Invoice prefix', 'maxlength="10" pattern="[A-Za-z0-9]{1,10}" placeholder="INV" title="Up to 10 letters or digits"', profile?.prefix || 'INV')}
       <label>Default testnet asset
         <select name="preferredAsset"><option>XLM</option><option ${profile?.preferredAsset === 'USDC' ? 'selected' : ''}>USDC</option></select>
       </label>
     </div>
-    <p class="subtle prefix-hint">Use up to 10 letters or digits for the prefix. For example, INV becomes INV-0001.</p>
+    <p class="subtle prefix-hint">Up to 10 letters or digits. Example: INV-0001.</p>
     ${textarea('terms', 'Default payment terms', profile?.terms, esc)}
     <div class="actions"><button class="btn primary" type="submit">Save profile${icon('check')}</button></div>
   </form>`;
@@ -169,7 +169,7 @@ export function extraFields(bill, profile, { esc, input }) {
           `<option value="${value}" ${extras.interval === value ? 'selected' : ''}>${value ? value[0].toUpperCase() + value.slice(1) : 'One-time invoice'}</option>`
         ).join('')}</select>
       </label>
-      <p class="subtle">Choose an interval to reuse this invoice as a template. You create each draft manually. Nothing is issued or emailed automatically.</p>
+      <p class="subtle">Create each draft manually. Nothing is issued or emailed automatically.</p>
     </div>
   </details>`;
 }

@@ -47,7 +47,7 @@ export function receiptCard(transfer, options, helpers) {
   summaryItems.push(['Ledger', `${transfer.ledger} · ${timestamp(transfer.time)}`, '']);
 
   const routingNote = payout
-    ? 'Collected from your shared payment account to the permanent payout account.'
+    ? 'Sent to the fixed payout account.'
     : bill?.id
       ? `Matched ${number(bill)} by its Stellar invoice ID. No memo required.`
       : '';
@@ -82,11 +82,10 @@ export function receiptCard(transfer, options, helpers) {
       ${summaryItems.map(([label, display, title]) =>
         `<div><dt>${esc(label)}</dt><dd${title ? ` title="${esc(title)}"` : ''}>${esc(display)}</dd></div>`).join('')}
     </dl>
-    ${routingNote ? `<p class="receipt-why">${esc(routingNote)}</p>` : ''}
     <details class="receipt-evidence">
       <summary>Verify on Stellar</summary>
       <div class="receipt-evidence-body">
-        ${verifiedHash ? `<p class="receipt-explorer-note">Independently verify this finalized transfer on <a class="txlink" target="_blank" rel="noreferrer" href="${explorerUrl(transfer.txHash)}">Stellar Expert (testnet)</a>.</p>` : ''}
+        ${routingNote ? `<p class="receipt-why">${esc(routingNote)}</p>` : ''}
         <dl>${details}</dl>
       </div>
     </details>
@@ -159,17 +158,17 @@ export function invoiceProofSection(bill, merchant, { payment = false, pending =
     let pill = 'Awaiting payment';
     let pillClass = 'is-awaiting';
     let headline = 'No confirmed payment yet';
-    let explanation = `No finalized transfer carrying invoice ID ${bill.id} has reached the merchant’s ${asset} receiver on Stellar testnet.`;
+    let explanation = `Waiting for ${asset} on invoice ID ${bill.id}.`;
     if (pending) {
       pill = 'Pending confirmation';
       pillClass = 'is-pending';
       headline = 'Payment submitted. Waiting for ledger confirmation';
-      explanation = 'Checking the original transaction on Stellar testnet. A verified receipt appears only after the ledger confirms it.';
+      explanation = 'Checking the original transaction. Do not pay again.';
     } else if (delayed) {
       pill = 'Tracking delayed';
       pillClass = 'is-stale';
       headline = merchant.ledger ? `No verified payment up to ledger ${merchant.ledger}` : 'No verified payment yet';
-      explanation = 'Payment tracking is delayed. Refresh to check Stellar testnet for newer transfers before assuming this invoice is unpaid.';
+      explanation = 'Refresh before paying. A recent payment may still be pending.';
     }
     return `<section class="proof-section" id="payment-proof" aria-label="Payment status">
       <div class="proof-head">
@@ -201,7 +200,7 @@ export function invoiceProofSection(bill, merchant, { payment = false, pending =
   } else if (partial) {
     bannerClass = 'is-partial';
     headline = `${money(bill.receivedStroops, asset)} of ${money(bill.dueStroops, asset)} received`;
-    explanation = `${money(bill.outstandingStroops, asset)} still owed on ${ref}. Confirmed transfers matched invoice ID ${bill.id}; send the remaining balance to the same invoice address.`;
+    explanation = `${money(bill.outstandingStroops, asset)} still owed on ${ref}. Use the same invoice address for the balance.`;
   }
 
   const pct = partial ? percent(bill.receivedStroops, bill.dueStroops) : paid ? 100 : 0;
@@ -214,7 +213,7 @@ export function invoiceProofSection(bill, merchant, { payment = false, pending =
   </div>` : '';
 
   const staleNotice = delayed
-    ? `<p class="proof-stale-note">Confirmed receipts below were verified through ledger ${esc(merchant.ledger)}. Tracking is delayed. Refresh to check for newer transfers.</p>`
+    ? `<p class="proof-stale-note">Verified through ledger ${esc(merchant.ledger)}. Refresh for newer transfers.</p>`
     : '';
 
   return `<section class="proof-section" id="payment-proof" aria-label="Payment receipts and proof">
@@ -222,7 +221,7 @@ export function invoiceProofSection(bill, merchant, { payment = false, pending =
       <h2>Payment receipts</h2>
       <span class="proof-state ${stateClass}">${!delayed ? icon('check') : icon('time')}${esc(stateLabel)}</span>
     </div>
-    <div class="proof-banner ${bannerClass}">
+    ${paid && !overpaid && !delayed ? '' : `<div class="proof-banner ${bannerClass}">
       <strong>${esc(headline)}</strong>
       <p>${esc(explanation)}</p>
       ${progress}
@@ -232,7 +231,7 @@ export function invoiceProofSection(bill, merchant, { payment = false, pending =
         <div><dt>Latest ledger</dt><dd>${esc(latest.ledger)} · ${esc(timestamp(latest.time))}</dd></div>
       </dl>
       ${staleNotice}
-    </div>
+    </div>`}
     <div class="proof-cards">
       ${payments.map((p, index) => receiptCard(p, { bill, merchant, index, total: payments.length, payment }, helpers)).join('')}
     </div>
@@ -256,15 +255,15 @@ export function checkoutProofAside(bill, merchant, { stale = delayedCheck }, hel
   const payerText = payers.length === 1 ? shortId(payers[0]) : payers.length > 1 ? `${payers.length} payers` : 'Verified on ledger';
 
   return `<section class="proof-aside ${overpaid ? 'is-overpaid' : 'is-confirmed'}" aria-label="Payment verification summary">
-    <span class="proof-kicker">Stellar testnet · ${esc(asset)} · ${overpaid ? 'Overpaid' : historical ? 'Recorded receipt' : 'Verified receipt'}</span>
+    ${historical ? '' : `<span class="proof-kicker">Stellar testnet · ${esc(asset)}</span>`}
     <h2>${overpaid ? 'Excess received' : 'Paid in full'}</h2>
     <p>${overpaid
       ? `${esc(money(bill.receivedStroops, asset))} was confirmed against ${esc(money(bill.dueStroops, asset))} due. Do not send another payment.`
-      : `${esc(money(bill.receivedStroops, asset))} confirmed on Stellar testnet for ${esc(number(bill))}. No balance remains. Do not pay again.`}</p>
-    ${delayed ? `<p class="proof-aside-stale">Last verified at ledger ${esc(merchant.ledger)}. Tracking is delayed; refresh to check for newer activity.</p>` : ''}
+      : `${esc(money(bill.receivedStroops, asset))} received for ${esc(number(bill))}. Do not pay again.`}</p>
+    ${delayed ? `<p class="proof-aside-stale">Tracking delayed. Last verified at ledger ${esc(merchant.ledger)}.</p>` : ''}
     <dl class="proof-aside-facts">
       <div><dt>Paid by</dt><dd>${esc(payerText)}</dd></div>
-      <div><dt>Transfers</dt><dd>${esc(plural(payments.length, 'confirmed transfer'))}</dd></div>
+      <div><dt>Transfers</dt><dd>${payments.length}</dd></div>
       <div class="fact-wide"><dt>Invoice ID</dt><dd><code>${esc(bill.id)}</code></dd></div>
       ${latest ? `<div class="fact-wide"><dt>Latest ledger</dt><dd>${esc(latest.ledger)} · ${esc(timestamp(latest.time))}</dd></div>` : ''}
     </dl>
@@ -364,7 +363,7 @@ export function receiptsPage(state, helpers) {
   const unmatchedSection = unmatched.length ? `<section class="unmatched-section" id="unmatched-transfers" aria-label="Unmatched transfers">
     <div class="unmatched-head">
       <h2>Unmatched transfers</h2>
-      <p class="subtle">Transfers observed on Stellar testnet that did not credit an invoice. Never included in confirmed totals above.</p>
+      <p class="subtle">Excluded from invoice totals.</p>
     </div>
     <div class="stack">
       ${unmatched.map(e => unmatchedCard(e, receiver(assetOf(e)), helpers)).join('')}

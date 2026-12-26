@@ -63,9 +63,9 @@ export function clientDirectory(state, helpers) {
 }
 
 function balanceLedger(balances, { esc, money }) {
-  if (!balances.length) return `<div class="client-balances-empty"><p>No issued invoices yet.</p><p class="subtle">Balances appear once this client’s first invoice is issued on Stellar testnet.</p></div>`;
+  if (!balances.length) return `<div class="client-balances-empty"><p>No issued invoices yet.</p></div>`;
   const format = (value, asset) => esc(money(value, asset));
-  return `<div class="client-balances-head"><h3>All-time balances</h3><span>Stellar testnet</span></div>
+  return `<div class="client-balances-head"><h3>Balances</h3></div>
     <div class="client-balance-rows">${balances.map(({ asset, invoiced, received, outstanding, late, excess }) => `
       <div class="client-balance">
         <strong class="balance-asset">${esc(asset)}</strong>
@@ -125,9 +125,9 @@ export function clientProfile(state, client, tab, helpers) {
         <h3>Private contact</h3>
         ${client.email ? `<div class="contact-line"><span>${esc(client.email)}</span>${copy(client.email, 'Copy email')}</div>` :
           '<p class="subtle">No email saved.</p>'}
-        ${client.billingAddress ? `<small class="contact-label">Saved billing address</small><p class="preline contact-address">${esc(client.billingAddress)}</p>` :
+        ${client.billingAddress ? `<small class="contact-label">Billing address</small><p class="preline contact-address">${esc(client.billingAddress)}</p>` :
           '<p class="subtle">No billing address saved.</p>'}
-        <p class="subtle contact-note">${icon('lock')} Contact details stay private. A saved address is shared on an invoice only when you copy it onto a draft.</p>
+        <p class="subtle contact-note">${icon('lock')} Only addresses added to invoices are shared.</p>
       </div>
       <div class="client-balances">${balanceLedger(balances, helpers)}</div>
     </div>

@@ -131,7 +131,8 @@ test('a fully paid workspace shows receipts without reports, reminders or open b
   const html = overview({ ...workspace, invoices: [{ ...paid, status: 'Paid' }] }, helpers);
   assert.match(html, /Recent receipts/);
   assert.match(html, /100 XLM/);
-  assert.match(html, /No outstanding XLM invoices/);
+  assert.match(html, /0 XLM outstanding/);
+  assert.doesNotMatch(html, /ov-follow|No outstanding XLM invoices/);
   assert.doesNotMatch(html, /ov-reports|Balance aging|Client balances|activity\/reminders|Oldest overdue|Due next/);
 });
 

@@ -73,13 +73,9 @@ export function merchantPanel({ view, source, review, pending, progress, message
     const assetPayouts = (view.payouts ?? []).filter(p => currency(p) === asset);
     const collected = assetPayouts.reduce((sum, p) => sum + BigInt(p.amount), 0n);
     title = 'Recorded testnet settlement';
-    body = `<p class="flow-status"><span class="flow-live">${esc(asset)} receiver verified on Stellar testnet.</span></p>
-      <p>Each currency uses its own permanent Soroban receiver tied to one fixed payout account. ${collected ? `${esc(xlm(collected.toString(), asset))} was collected to the owner while invoice receipts stayed intact.` : 'No payout was made in this capture.'}</p>
-      ${assetLinks}
-      <h3 class="flow-subhead">Fixed payout account</h3>
-      ${accountLine('Permanent payout account', owner, field)}
-      <p class="flow-note">This interactive demo is read-only. Create a free workspace to connect Varial or deploy your own Stellar testnet receiver.</p>
-      <div class="actions"><a class="btn primary" href="/#signup">Create your own workspace</a><a class="btn secondary" href="#invoices">Inspect demo invoices</a></div>`;
+    body = `${assetLinks}
+      <p>${collected ? `${esc(xlm(collected.toString(), asset))} was collected by the owner.` : 'No payout in this period.'}</p>
+      ${accountLine('Fixed payout account', owner, field)}`;
   } else if (pending) {
     title = 'Awaiting confirmation';
     body = `<p>Check the original transaction before doing anything else. Do not send it again.</p>
@@ -104,7 +100,7 @@ export function merchantPanel({ view, source, review, pending, progress, message
       ${!busy ? `<div class="actions">${button('sign', 'Review in Varial')}${button('cancel', 'Cancel', 'ghost')}</div>` : ''}`;
   } else if (!linked && !source) {
     title = 'Connect your wallet';
-    body = `<p>Use a funded Stellar testnet account in Varial (formerly Freighter). Connecting never signs or sends anything, and Matchline never asks for your secret key.</p>
+    body = `<p>Connect a funded Varial testnet account. Connecting never signs or sends payments. Never share your secret key.</p>
       ${!busy ? button('connect', 'Connect Varial') : ''}
       ${installHelp}
       <p class="flow-note">${anyLinked ? 'Already enabled a currency? Choose it to review its setup.' : 'You can set up XLM and USDC separately.'}</p>
@@ -113,7 +109,7 @@ export function merchantPanel({ view, source, review, pending, progress, message
     title = 'Choose a payment asset';
     body = `<p class="flow-connected"><span class="flow-dot" aria-hidden="true"></span>Varial connected on Stellar testnet</p>
       ${accountLine('Connected account', source, field)}
-      <p>Each currency you enable gets its own payment account, permanently tied to this wallet. Only this wallet can collect. Network fees are paid in test XLM.</p>
+      <p>Only this wallet can collect. The link is permanent. Fees use test XLM.</p>
       ${assetLinks}${usdcNote}
       ${!busy ? `<div class="actions">${button('prepare', `Review ${asset} setup`)}${button('reset', 'Disconnect', 'ghost')}</div>` : ''}`;
   } else if (delayed) {
@@ -128,7 +124,7 @@ export function merchantPanel({ view, source, review, pending, progress, message
     const draft = view.invoices?.find(b => !b.issued && currency(b) === asset);
     let collection;
     if (wrongOwner) {
-      collection = `<p class="flow-warning">Collection requires the fixed payout account. The connected account does not match it.</p>
+      collection = `<p class="flow-warning">This wallet does not match the fixed payout account.</p>
         ${accountLine('Expected payout account', owner, field)}
         ${accountLine('Connected account', source, field)}
         ${!busy ? button('reset', 'Disconnect', 'ghost') : ''}`;
@@ -143,12 +139,12 @@ export function merchantPanel({ view, source, review, pending, progress, message
     if (balance && balance.receiver === m.receiver) {
       const when = new Date(balance.checked).toLocaleString();
       balanceBlock = balance.amount === null
-        ? `<p class="flow-balance-empty">No balance entry found. We can’t confirm an amount yet. Check again after a payment or review collection with Varial.</p>`
+        ? `<p class="flow-balance-empty">No balance entry found. Check again after a payment.</p>`
         : `<p class="flow-amount">${esc(xlm(balance.amount, asset))}</p>`;
-      balanceBlock += `<p class="flow-asof">Checked ${esc(when)} · a read-only snapshot. Review collection confirms what’s available.</p>
+      balanceBlock += `<p class="flow-asof">Checked ${esc(when)}. Review collection to confirm the amount.</p>
         ${!busy ? button('balance', 'Check again', 'secondary') : ''}`;
     } else {
-      balanceBlock = `<p class="flow-asof">Read-only snapshot of the payment account on Stellar testnet. Review collection confirms what’s available.</p>
+      balanceBlock = `<p class="flow-asof">Review collection confirms what’s available.</p>
         ${!busy ? button('balance', 'Check balance', 'secondary') : ''}`;
     }
     body = `${collect ? '' : `<p class="flow-status"><span class="flow-live">${esc(asset)} payments are enabled on Stellar testnet.</span></p>
@@ -161,11 +157,10 @@ export function merchantPanel({ view, source, review, pending, progress, message
   }
 
   const phase = pending ? 'pending' : review ? 'review' : 'idle';
-  const label = isDemo ? 'Interactive demo · Recorded Stellar testnet evidence · read-only' : 'Varial · Experimental · Stellar testnet · no real funds';
   return `<section class="wallet settlement-flow" data-phase="${phase}"${busy ? ' data-progress' : ''} aria-label="Browser wallet">
-    ${rail(stage, linked, esc, delayed)}
+    ${isDemo ? '' : rail(stage, linked, esc, delayed)}
     <div class="flow-content">
-      <div><span class="wallet-label">${label}</span><h2 tabindex="-1">${esc(title)}</h2></div>
+      <div>${isDemo ? '' : '<span class="wallet-label">Varial · Experimental · Testnet only</span>'}<h2 tabindex="-1">${esc(title)}</h2></div>
       ${body}<p role="status" class="flow-message">${esc(progress || message || '')}</p>
     </div>
   </section>`;
@@ -209,9 +204,8 @@ export function settlementPage(state, asset, wallet, { heading, receiver, syncLi
     ${wallet.panel()}
     ${m.receiver ? syncLine(m) : ''}
     ${wallet.unresolved() ? '' : advanced(state, asset, m, !state.demo && m.receiver ? stale(m) : false, { esc, code, cli, input })}
-    ${m.receiver ? `<section class="sheet payouts">
+    ${m.receiver && (!state.demo || payouts.length) ? `<section class="sheet payouts">
       <h2>Payout history</h2>
-      <p class="subtle">Confirmed transfers from this receiver to your payout account since tracking began. This is not the available balance.</p>
-      ${payouts.length ? payouts.map(p => receipt(p, true)).join('') : '<p>No confirmed payouts recorded.</p>'}</section>` : ''}
+      ${payouts.length ? payouts.map(p => receipt(p, true)).join('') : '<p>No payouts yet.</p>'}</section>` : ''}
   </div>`;
 }

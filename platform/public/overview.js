@@ -77,7 +77,7 @@ function chart(buckets, period, format, icon) {
     <div class="ov-volume"><strong>${format(sum(buckets, 'amount'))}</strong>
       <span>${count(buckets.reduce((n, b) => n + b.payments, 0), 'payment')} · UTC</span></div>
     <div class="ov-chart">
-      <div class="ov-peak">Peak ${unit} · ${format(peak)}</div>
+      ${active.length > 1 ? `<div class="ov-peak">Peak ${unit} · ${format(peak)}</div>` : ''}
       <svg class="ov-plot" viewBox="0 0 ${buckets.length * 20} 100" preserveAspectRatio="none" aria-hidden="true">
         ${[0, 25, 50, 75, 100].map(y => `<line x2="100%" y1="${y}" y2="${y}"/>`).join('')}
         ${buckets.map(({ label, amount }, i) => {
@@ -104,10 +104,10 @@ function collection(billed, applied, format) {
           <circle cx="60" cy="60" r="53"/>
           <circle cx="60" cy="60" r="53" pathLength="100" stroke-dasharray="${rate} 100" transform="rotate(-90 60 60)"/>
         </svg>
-        <div><strong>${label}</strong><span>All time</span></div>
+        <div><strong>${label}</strong><span>Collected</span></div>
       </div>
       ${billed ? `<div class="ov-values">
-        <p class="spread"><span>Applied</span><b>${format(applied)}</b></p>
+        <p class="spread"><span>Allocated</span><b>${format(applied)}</b></p>
         <p class="spread"><span>Invoiced</span><b>${format(billed)}</b></p>
       </div>` : '<p class="subtle">Calculated once an invoice is issued.</p>'}
     </div>`;
@@ -147,19 +147,21 @@ export function reconciliation(state, asset) {
   return { rows, received, allocated, review, outstanding, unexplained: received - allocated - review };
 }
 
+const receiptExport = '<button class="btn secondary" type="button" data-action="journal">Receipt CSV</button>';
+
 function reconciliationPanel(state, asset, format, number, esc) {
   const { rows, received, allocated, review, outstanding, unexplained } = reconciliation(state, asset);
   if (!rows.length && !allocated) return '';
   const timeline = state.demo ? rows.map(({ payment, bill, amount, remaining }) =>
     `<li><a href="${bill ? '#invoice/' + esc(bill.key) : '#receipts'}">
       <strong>${bill ? esc(number(bill)) : 'Unmatched'} · ${format(amount)}</strong>
-      <span>${bill ? remaining ? format(remaining) + ' left' : 'Paid in full' : esc(payment.reason)}</span>
+      <span>${bill ? remaining ? format(remaining) + ' left' : 'Paid' : payment.reason === 'unknown muxed ID' ? 'Unknown invoice ID' : esc(payment.reason)}</span>
     </a></li>`).join('') : '';
-  return `<section class="sheet reconciliation" aria-label="Payment reconciliation">
+  return `<section class="sheet reconciliation${state.demo ? ' ov-band' : ''}" aria-label="Payment reconciliation">
     <div class="spread"><h2>${format(received)} received ${unexplained ? '≠' : '='} ${format(allocated)} allocated + ${format(review)} requiring review</h2>
-      <button class="btn secondary" type="button" data-action="journal">Receipt CSV</button></div>
-    <p${unexplained ? ' class="late"' : ''}>${format(unexplained)} unexplained · ${format(outstanding)} outstanding · <a href="#receipts">Inspect receipts</a></p>
-    ${timeline ? `<ol>${timeline}</ol><small>Recorded Testnet payments · Stellar CLI · Ledger ${esc(receiverFor(state, asset).ledger)}</small>` : ''}
+      ${state.demo ? '' : receiptExport}</div>
+    <p${unexplained ? ' class="late"' : ''}>${format(unexplained)} unexplained · ${format(outstanding)} outstanding <a href="#receipts">View receipts</a></p>
+    ${timeline ? `<ol>${timeline}</ol>` : ''}
   </section>`;
 }
 
@@ -187,15 +189,16 @@ export function overview(state, { esc, money, icon, number, avatar, overdue, hea
   const receipts = issued.flatMap(bill => bill.payments.map(p => ({
     bill, amount: BigInt(p.amount), date: new Date(p.time),
   }))).sort((a, b) => b.date - a.date);
-  const month = state.demo ? receipts : receipts.filter(r => r.date.getUTCMonth() === today.getUTCMonth() &&
+  const month = receipts.filter(r => r.date.getUTCMonth() === today.getUTCMonth() &&
     r.date.getUTCFullYear() === today.getUTCFullYear());
   const format = amount => esc(money(amount, asset));
+  const panel = reconciliationPanel(state, asset, format, number, esc);
   const actions = `<div class="actions ov-actions">
     <select id="overview-asset" aria-label="Overview asset">
       ${[...assets].map(code => `<option value="${esc(code)}"${code === asset ? ' selected' : ''}>${esc(code)}</option>`).join('')}
     </select>
     ${issued.length ? `<button type="button" class="btn ghost" data-action="export" title="Export all issued ${esc(asset)} invoices">Invoice CSV</button>` : ''}
-    ${state.demo ? '' : link('new', `${icon('plus')}New invoice`)}
+    ${state.demo ? (panel ? receiptExport : '') : link('new', `${icon('plus')}New invoice`)}
   </div>`;
   const more = (route, text) => `<a class="ov-more" href="#${route}">${text}</a>`;
   const row = (route, name, detail, amount, caption = '') =>
@@ -206,7 +209,6 @@ export function overview(state, { esc, money, icon, number, avatar, overdue, hea
   // Workspace setup or a quiet asset: focused start, never a wall of zeros.
   const drafts = state.invoices.filter(b => !b.issued && assetOf(b) === asset);
   const sync = receiver?.receiver ? syncLine(receiver) : '';
-  const panel = reconciliationPanel(state, asset, format, number, esc);
   if (!issued.length) {
     const first = !state.invoices.some(b => b.issued);
     return `${heading('Overview', actions)}<div class="ov-start">
@@ -236,28 +238,27 @@ export function overview(state, { esc, money, icon, number, avatar, overdue, hea
   return `${heading('Overview', actions)}
     <div class="ov-dashboard">
     ${panel}
-    <div class="overview ov-band${late.length ? ' has-late' : ''}">
+    ${state.demo ? '' : `<div class="overview ov-band${late.length ? ' has-late' : ''}">
       ${metric('invoices/Outstanding', 'paper', 'Outstanding', outstanding, count(open.length, 'open invoice'))}
-      ${metric('receipts', 'received', state.demo ? 'Matched in capture' : 'Received this month', sum(month, 'amount'), `${count(month.length, 'payment')} · UTC`)}
+      ${metric('receipts', 'received', 'Received this month', sum(month, 'amount'), `${count(month.length, 'payment')} · UTC`)}
       ${metric('invoices/Overdue', 'time', 'Overdue', outstanding - ages[0].amount, count(late.length, 'late invoice'))}
       <svg class="ov-waves" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true">
         <path d="M0 30q150-22 300 0t300 0 300 0 300 0" fill="none"/>
         <path d="M0 37q200-16 400 0t400 0 400 0" fill="none"/>
       </svg>
-    </div>
+    </div>`}
     ${sync || `<p class="ov-unlinked">No ${esc(asset)} receiver connected. <a href="#settlement/${esc(asset)}">View settlement</a></p>`}
-    <div class="ov-grid ov-panels${open.length > 2 ? ' ov-busy' : ''}">
-      <section class="sheet ov-follow"><div class="spread"><h2>Follow up</h2>${open.length ? more('activity/reminders', 'Reminders') : more('invoices', 'View invoices')}</div>
+    <div class="ov-grid ov-panels${state.demo ? ' ov-demo' : open.length > 2 ? ' ov-busy' : ''}">
+      ${open.length || excess ? `<section class="sheet ov-follow"><div class="spread"><h2>Follow up</h2>${open.length ? more('activity/reminders', 'Reminders') : more('invoices', 'View invoices')}</div>
         ${excess ? `<a class="late ov-excess" href="#invoices/Overpaid">Review ${format(excess)} in excess payments</a>` : ''}
         ${late.length ? followUp(late, 'Oldest overdue', 3, 'Overdue') : ''}
         ${upcoming.length ? followUp(upcoming, 'Due next', 2, 'Outstanding') : ''}
-        ${!open.length && !excess ? `<div class="ov-settled">${icon('check')}<div><strong>No outstanding ${esc(asset)} invoices</strong></div></div>` : ''}
-      </section>
-      <section class="sheet ov-recent"><div class="spread"><h2>Recent receipts</h2>${more('activity/payments', 'All payments')}</div>
+      </section>` : ''}
+      ${state.demo ? '' : `<section class="sheet ov-recent"><div class="spread"><h2>Recent receipts</h2>${more('activity/payments', 'All payments')}</div>
         <div>${receipts.slice(0, 4).map(({ bill, date, amount }) => row(`invoice/${bill.key}`, bill.customer,
           esc(number(bill)), amount, `${dateLabel(date)}, ${date.getUTCFullYear()}`)).join('') ||
-          `<p class="subtle ov-hint">Matched ${esc(asset)} invoice payments will appear here.</p>`}</div>
-      </section>
+          `<p class="subtle ov-hint">No ${esc(asset)} receipts yet.</p>`}</div>
+      </section>`}
       <section class="sheet ov-activity">${chart(activity(receipts, today, period), period, format, icon)}</section>
       <section class="sheet ov-rate">${collection(billed, applied, format)}</section>
     </div>

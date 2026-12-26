@@ -10,6 +10,8 @@
   background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow);
 }
 
+.settlement-flow > .flow-content:only-child { grid-column: 1 / -1; }
+
 /* Guided rail */
 .flow-rail {
   position: relative; display: flex; flex-direction: column; gap: 14px;

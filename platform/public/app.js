@@ -163,7 +163,6 @@ function accountView(signup) {
     <form class="sheet auth" method="post" data-form="${signup ? 'signup' : 'login'}">
       <div class="auth-title"><img src="/mark.svg" width="46" height="46" alt="">
         <h1>${signup ? 'Create your workspace' : 'Welcome back'}</h1>
-        <p>${signup ? 'Draft your first invoice without a wallet.' : 'Sign in to your Matchline workspace.'}</p>
       </div>
       ${signup ? input('name', 'Business name', 'required maxlength="80" autocomplete="organization" placeholder="Studio name"') : ''}
       ${input('login', 'Username', 'required minlength="3" maxlength="40" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Your username"')}
@@ -171,7 +170,7 @@ function accountView(signup) {
         ${input('password', 'Password', `type="password" required minlength="12" maxlength="256" autocomplete="${signup ? 'new-password' : 'current-password'}" placeholder="${signup ? 'At least 12 characters' : 'Your password'}"`)}
         <button type="button" data-action="reveal" class="icon-btn" aria-label="Show password" aria-pressed="false">${icon('eye')}</button>
       </div>
-      ${signup ? '<p class="hint">Save your login somewhere safe. Password recovery isn’t available yet.</p>' : ''}
+      ${signup ? '<p class="hint">Save your login. Password recovery is unavailable.</p>' : ''}
       <button class="btn primary" type="submit">${signup ? 'Create workspace' : 'Sign in'}</button>
       <p>${signup ? 'Already have a workspace? <a href="#login">Sign in</a>' : 'New to Matchline? <a href="#signup">Create a workspace</a>'}</p>
     </form>
@@ -184,7 +183,7 @@ function syncLine(merchant) {
   const time = merchant.checked ? new Date(merchant.checked).toLocaleString() : 'Never';
   if (merchant.historical) {
     return `<div class="sync is-historical" data-asset="${assetOf(merchant)}">
-      <span>${assetOf(merchant)} · Recorded testnet snapshot · Captured ${esc(time)} · Ledger ${merchant.ledger}</span></div>`;
+      <span>${assetOf(merchant)} · ${esc(time)} · Ledger ${merchant.ledger} · Stellar CLI</span></div>`;
   }
   return `<div class="sync ${isStale(merchant) ? 'delayed' : ''}" data-asset="${assetOf(merchant)}">
     <span>${assetOf(merchant)} · ${isStale(merchant) ? 'Updates delayed. Last verified' : 'Last checked'}: ${esc(time)} · Ledger ${merchant.ledger}</span>
@@ -249,7 +248,7 @@ function invoices() {
       <div class="stack list" id="results"></div></div>`;
   return `${heading('Invoices', `<div class="actions"><select id="invoice-asset" aria-label="Invoice asset">${assetOptions(selectedAsset)}</select>${!demo && mine.length ? link('new', `${icon('plus')}New invoice`) : ''}</div>`)}
     ${strip}${syncLine(receiver(selectedAsset))}
-    ${mine.length ? register : empty(`No ${selectedAsset} invoices yet`, 'Save a draft in one testnet asset, then issue it to share a private checkout link.', link('new', `${icon('plus')}New ${selectedAsset} invoice`))}`;
+    ${mine.length ? register : empty(`No ${selectedAsset} invoices yet`, 'Issue an invoice to share a checkout link.', link('new', `${icon('plus')}New ${selectedAsset} invoice`))}`;
 }
 function filter() {
   const q = $('#search').value.toLowerCase().trim();
@@ -285,7 +284,7 @@ function clientForm(client) {
     <h1>${client ? 'Edit client' : 'New client'}</h1>
     ${clientFields(client)}
     <label>Saved billing address (optional)<textarea class="invoice-text" name="billingAddress" rows="3" maxlength="300">${esc(client?.billingAddress ?? '')}</textarea></label>
-    <p class="subtle">${icon('lock')} Email stays private. The saved address appears on checkout only if you copy it onto an invoice. Existing invoices won’t change.</p>
+    <p class="subtle">${icon('lock')} Email stays private. Only addresses added to invoices appear at checkout.</p>
     <div class="actions"><button class="btn primary">Save client</button><a class="cancel-link" href="#${target}">Cancel</a></div>
   </form>`;
 }
@@ -321,9 +320,9 @@ function editor(bill, client, duplicate = false) {
           ${input('dueDate','Due date','type="date" required',duplicate ? nextDue(bill, date) : bill?.dueDate || date)}
           <label>Asset<select name="asset">${assetOptions(bill?.asset ?? selectedAsset)}</select></label>
         </div>
-        <p class="subtle asset-hint">Prices use one testnet asset. Changing the asset doesn\u2019t convert prices.</p>
+        <p class="subtle asset-hint">Changing the asset won’t convert prices.</p>
         <fieldset id="inline-client">${clientFields()}</fieldset>
-        <div class="saved-address spread" hidden><p class="subtle">Include this client’s address on the invoice and checkout?</p><button type="button" class="btn small secondary" data-action="use-address">Use saved address</button></div>
+        <div class="saved-address spread" hidden><p class="subtle">Show the saved address at checkout?</p><button type="button" class="btn small secondary" data-action="use-address">Use saved address</button></div>
         <h2 class="rule">Line items</h2>
         <div id="items">${bill ? bill.items.map(itemRow).join('') : itemRow()}</div>
         <div><button type="button" class="btn small secondary" data-action="add">${icon('plus')}Add item</button></div>
@@ -341,7 +340,7 @@ function editor(bill, client, duplicate = false) {
         <strong id="total" aria-live="polite"></strong>
         <button class="btn primary" type="submit">Save draft</button>
         <a class="cancel-link" href="#${esc(cancel)}">Cancel</a>
-        <p class="subtle">${icon('lock')} Drafts stay private until issued. Use sample client details.</p>
+        <p class="subtle">${icon('lock')} Private draft. Use sample client details.</p>
       </aside>
     </div>
   </form>`;
@@ -433,14 +432,14 @@ function invoiceView(b) {
   const paid = b.outstandingStroops === '0';
   const partial = b.issued && !paid && BigInt(b.receivedStroops || '0') > 0n;
   const verifiedCheckout = payment && paid && !wallet.unresolved();
-  const actions = b.issued ? `<p class="subtle">${demo ? 'Open this invoice’s read-only demo checkout to see what the client sees.' : 'Anyone with this link can view the invoice. Share it only with your client.'}</p>
+  const actions = b.issued ? `${demo ? '' : '<p class="subtle">Anyone with this link can view the invoice. Share privately.</p>'}
     <button type="button" class="btn primary" data-copy="${esc(url)}">${icon('copy')}Copy checkout link</button>
     <a class="btn secondary" href="${url}"${demo ? '' : ' target="_blank" rel="noreferrer"'}>Open checkout</a>` :
-    `<p class="subtle">Review the client and amount. Issuing locks the invoice and creates a private checkout link.</p>
+    `<p class="subtle">Check the client and amount. Issued invoices can’t be edited.</p>
     ${m.receiver ? `<button class="btn primary" data-action="issue">Issue invoice</button>` : link(`settlement/${asset}`, `Enable ${asset} payments`)}
     <a class="btn secondary" href="#edit/${b.key}">Edit draft</a>`;
   const title = !b.issued ? 'Review draft' : !payment ? (demo ? 'Demo checkout' : 'Private checkout') : 'Payment details';
-  return `${payment ? `<div class="checkout-title">${icon('lock')} ${demo ? 'Interactive demo invoice' : 'Private invoice'}</div>` : back('invoices', 'Invoices')}
+  return `${payment ? (demo ? '' : `<div class="checkout-title">${icon('lock')} Private invoice</div>`) : back('invoices', 'Invoices')}
     ${payment && !paid ? `<button type="button" class="btn primary jump-pay" data-action="pay-jump">Jump to payment</button>` : ''}
     <div class="split invoice-layout">
     <article class="sheet document">
@@ -458,7 +457,7 @@ function invoiceView(b) {
       ${b.overpaidStroops !== '0' ? `<div class="warning">Overpaid by ${format(b.overpaidStroops)}. Review the excess before taking further action.</div>` : ''}
       ${notes.terms}
       ${b.note ? `<p class="invoice-note"><small>Note</small>${esc(b.note)}</p>` : ''}
-      <p class="warning">Stellar testnet only. No real funds. ${asset === 'USDC' ? 'USDC is experimental. ' : ''}Only the merchant’s payout account can collect test ${asset}. Other assets sent here cannot be withdrawn.</p>
+      ${demo ? '' : `<p class="warning">Stellar testnet only. No real funds. ${asset === 'USDC' ? 'USDC is experimental. ' : ''}Only the fixed payout account can collect ${asset}. Other assets cannot be withdrawn.</p>`}
       ${invoiceProofSection(b, m, { payment, pending: !demo && payment && wallet.unresolved(), stale: isStale }, helpers)}
       <div class="actions"><button class="btn secondary small" data-action="pdf">Download PDF</button>
         <button class="btn ghost small" data-action="print">${icon('paper')}Print</button></div>
@@ -470,10 +469,8 @@ function invoiceView(b) {
         ${reminder(state, b, helpers)}` : ''}
       ${payment && partial ? `<div class="checkout-partial-note"><strong>${format(b.receivedStroops)} of ${format(b.dueStroops)} paid</strong><span>${format(b.outstandingStroops)} remaining to the same invoice address.</span></div>` : ''}
       ${payment && demo && !paid ? `<section class="demo-pay-note" aria-label="Demo checkout notice">
-        <span class="wallet-label">Interactive demo · Stellar testnet · ${esc(asset)}</span>
         <h3>Read-only checkout</h3>
-        <p>This unpaid control invoice demonstrates equal-amount separation via its CAP-84 W-address. Create a free workspace to issue live invoices and pay with Varial or Stellar CLI.</p>
-        <a class="btn primary" href="/#signup">Create your own workspace</a>
+        <p>This invoice is unpaid. Demo payments are disabled.</p>
       </section>` : ''}
       ${payment && !demo && (!isStale(m) || wallet.unresolved()) ? wallet.panel() : ''}
       ${payment && !demo && !paid && !wallet.unresolved() ? payerGuide(b, m) : ''}
@@ -525,7 +522,7 @@ function render() {
     if (demo) {
       demoBanner.innerHTML = `<div class="demo-bar-inner">
         <div class="demo-bar-copy"><span class="demo-pill">${payment ? 'Demo checkout' : 'Interactive demo'}</span>
-          <span>Recorded Stellar testnet proofs · Read-only ${payment ? 'client view' : 'workspace (no account needed)'}.</span></div>
+          <span>Read-only · Recorded testnet payments</span></div>
         <div class="demo-bar-actions">
           ${payment ? `<a class="btn secondary" href="/demo#invoices">Back to demo</a>` : ''}
           <a class="btn primary" href="/#signup">Create workspace</a>
@@ -543,8 +540,8 @@ function render() {
   $('nav').classList.remove('open');
   document.body.className = home ? 'home' : merchant ? 'merchant' : payment ? 'checkout' : 'entry';
   const readOnlyNotice = () => empty('Read-only interactive demo',
-    'Creating drafts, managing clients and editing business profiles are enabled in your own free Stellar testnet workspace.',
-    `<div class="actions"><a class="btn primary" href="/#signup">Create your own workspace</a><a class="btn secondary" href="#overview">Back to overview</a></div>`);
+    'Create a workspace to edit invoices and clients.',
+    `<div class="actions"><a class="btn primary" href="/#signup">Create workspace</a><a class="btn secondary" href="#overview">Back to overview</a></div>`);
   if (payment) main.innerHTML = invoiceView(state.invoice);
   else if (home) main.innerHTML = landing();
   else if (!state) main.innerHTML = accountView(page === 'signup');

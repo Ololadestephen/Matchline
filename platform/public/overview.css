@@ -173,10 +173,6 @@ details.ov-reports:not([open]) > .ov-grid { display: none; }
 [data-theme=dark] .ov-chip.today { background: var(--warning); color: var(--amber); }
 .ov-excess { display: inline-block; font-size: 14px; font-weight: 600; padding: 10px 14px; border-radius: 12px; background: var(--warning); text-decoration: none; }
 .ov-excess:hover { text-decoration: underline; }
-.ov-settled { display: flex; gap: 14px; align-items: center; padding: 6px 0; }
-.ov-settled > .icon { flex: none; width: 40px; height: 40px; padding: 10px; border-radius: 50%; background: #dcf6e9; color: #116243; }
-.ov-settled strong { font-size: 16px; }
-.ov-settled p { margin-top: 2px; }
 .ov-hint { padding-block: 8px; }
 .ov-row { font-variant-numeric: tabular-nums; }
 .ov-row > span { min-width: 0; overflow-wrap: anywhere; }
@@ -207,11 +203,29 @@ details.ov-reports:not([open]) > .ov-grid { display: none; }
   .ov-busy .ov-activity > .ov-chart, .ov-busy .ov-activity > .ov-quiet { grid-column: 2; grid-row: 1 / span 3; }
 }
 
-.reconciliation { margin: 0; padding: clamp(16px, 2.5vw, 28px); }
-.reconciliation h2 { font-size: clamp(23px, 2.2vw, 31px); line-height: 1.08; overflow-wrap: anywhere; }
-.reconciliation p { margin: 6px 0 0; font-size: 15px; }
-.reconciliation p a { color: var(--accent); text-decoration: underline; }
-.reconciliation ol { list-style: none; padding: 0; margin: 18px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(175px,100%),1fr)); gap: 12px; }
-.reconciliation li { border-left: 3px solid var(--accent); padding-left: 12px; }
+/* The demo uses one balance summary with the four receipts in payment order. */
+.reconciliation { margin: 0; gap: 6px; padding: clamp(18px, 2.5vw, 28px); }
+.reconciliation h2 { font-size: clamp(23px, 2.2vw, 31px); line-height: 1.12; overflow-wrap: anywhere; }
+.reconciliation p { font-size: 15px; }
+.reconciliation p a { display: inline-block; margin-inline-start: 8px; color: var(--accent); text-decoration: underline; }
+.reconciliation.ov-band { color: #fff; border: 0; }
+.reconciliation.ov-band p, .reconciliation li span { color: #c7e4f4; }
+.reconciliation.ov-band p a { color: white; }
+.reconciliation.ov-band .late { color: #ffd9a0; }
+.reconciliation ol {
+  list-style: none; padding: 18px 0 0; margin: 13px 0 0; border-top: 1px solid #ffffff38;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr)); gap: 12px;
+}
+.reconciliation li a { display: block; text-decoration: none; }
 .reconciliation li span { display: block; font-size: 14px; }
-.reconciliation li a:hover { text-decoration: underline; }
+.reconciliation li a:hover strong, .reconciliation li a:focus-visible strong { text-decoration: underline; }
+.reconciliation li a[href="#receipts"] strong { color: #ffd9a0; }
+.ov-demo .ov-follow { grid-column: 1 / -1; }
+@media (min-width: 761px) {
+  .ov-panels:not(.ov-busy) .ov-recent:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 520px) {
+  .reconciliation ol { grid-template-columns: 1fr; gap: 8px; padding-top: 12px; }
+  .reconciliation li a { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 14px; }
+  .reconciliation p { font-size: 14px; }
+}
