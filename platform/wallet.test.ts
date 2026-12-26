@@ -442,3 +442,20 @@ test('stale receivers block preparation and balance checks until an explicit ref
   assert.match(wrong.panel(), /fixed payout|delayed|does not match/i);
   walletAddress = first.owner;
 });
+
+test('installments preserve the full balance snapshot through review and use exact stroops', async () => {
+  const { installment } = await import('./public/stellar.js');
+  for (const text of ['0', '-1', '5.0000001', '0.00000001', '1e0', '1,5', '']) {
+    assert.throws(() => installment(text, '50000000'));
+  }
+  assert.equal(installment('0.0000001', '50000000'), '1');
+  const intent = intentFor(sdk, checkout, first.payer, installment('3', '50000000'));
+  assert.equal(intent.amount, '30000000');
+  const tx = unsigned(intent);
+  const op = tx.operations[0];
+  assert.ok(op.type === 'invokeHostFunction' && op.func.type === 'hostFunctionTypeInvokeContract');
+  assert.equal(sdk.scValToNative(op.func.invokeContract.args[2]), 30000000n);
+  await assert.rejects(signReviewed(sdk, wallet, { intent }, async () => ({
+    ...checkout, invoice: { ...checkout.invoice, outstandingStroops: '40000000' },
+  })), /changed/);
+});

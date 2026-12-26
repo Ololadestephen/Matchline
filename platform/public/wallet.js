@@ -1,4 +1,4 @@
-import { checkWallet, confirmation, connect, endpoint, intentFor, prepare, receiverBalance, signReviewed, stale } from './stellar.js';
+import { checkWallet, confirmation, connect, endpoint, installment, intentFor, prepare, receiverBalance, signReviewed, stale } from './stellar.js';
 import { assets } from './assets.js';
 import { merchantPanel } from './settlement.js';
 
@@ -24,9 +24,9 @@ const matches = (view, asset) => view?.merchant && currency(view) === asset && v
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export function createWallet({ state, checkout, visible, api, esc, xlm, render, reload, toast }) {
-  let scope, source, review, progress, message, balance, checking = false;
+  let selected, scope, source, review, progress, message, balance, checking = false;
   function reset() {
-    scope = source = review = progress = message = balance = undefined;
+    selected = scope = source = review = progress = message = balance = undefined;
   }
   function active() {
     const view = state();
@@ -91,6 +91,7 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
     } else if (review) {
       const i = review.intent;
       body = `<dl>${field('Payment', xlm(review.amount, asset))}
+        ${field('Remaining after payment', xlm(String(BigInt(i.outstanding) - BigInt(review.amount)), asset))}
         ${field('Maximum network fee', xlm(review.fee, 'XLM'))}
         ${field('Invoice destination', i.destination)}</dl>
         <details><summary>Signing details</summary><dl>${field('Signing account', i.source)}
@@ -99,7 +100,11 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
           ${field('Transaction hash', review.hash)}</dl></details>
         ${!progress ? `<div class="actions">${button('sign', 'Review in Varial')}${button('cancel', 'Cancel', 'ghost')}</div>` : ''}`;
     } else if (source) {
+      const due = state().invoice.outstandingStroops.padStart(8, '0');
+      const full = due.slice(0, -7) + ('.' + due.slice(-7)).replace(/0+$/, '').replace(/\.$/, '');
       body = `<dl>${field('Connected account', source)}</dl>
+        <label>Payment amount (${asset})<input id="installment" inputmode="decimal" maxlength="20" value="${esc(selected ?? full)}"></label>
+        <p>Pay in full or enter a smaller amount. The balance updates after confirmation.</p>
         ${!progress ? `<div class="actions">${button('prepare', 'Check and review')}${button('reset', 'Disconnect', 'ghost')}</div>` : ''}`;
     } else {
       body = `<p>Use a funded testnet account in Varial (formerly Freighter). Connecting does not sign or send anything.</p>
@@ -196,6 +201,11 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
     checking = true;
     message = '';
     try {
+      let amount;
+      if (checkout && action === 'prepare') {
+        selected = document.querySelector('#installment')?.value.trim();
+        if (selected !== undefined) amount = installment(selected, state().invoice.outstandingStroops);
+      }
       paint('Loading wallet tools...');
       const sdk = await library('/stellar-sdk.js', 'StellarSdk');
       ensureCurrent(flow);
@@ -232,8 +242,8 @@ export function createWallet({ state, checkout, visible, api, esc, xlm, render, 
         balance = undefined;
         paint('Checking the balance and network fee on testnet...');
         await checkWallet(sdk, wallet, source);
-        const intent = intentFor(sdk, await fresh(flow), source);
-        if (JSON.stringify(intent) !== JSON.stringify(intentFor(sdk, state(), source))) {
+        const intent = intentFor(sdk, await fresh(flow), source, amount);
+        if (JSON.stringify(intent) !== JSON.stringify(intentFor(sdk, state(), source, amount))) {
           await reload();
           throw new Error('The balance changed. Review the latest details.');
         }

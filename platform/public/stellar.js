@@ -62,7 +62,16 @@ export async function receiverBalance(sdk, server, view) {
   return { amount, ledger: latestLedger };
 }
 
-export function intentFor(sdk, state, source) {
+export function installment(text, outstanding) {
+  requireMatch(/^(0|[1-9]\d{0,11})(\.\d{1,7})?$/.test(text), 'Enter an amount with up to seven decimal places.');
+  const [whole, fraction = ''] = text.split('.');
+  const amount = BigInt(whole + fraction.padEnd(7, '0'));
+  requireMatch(amount > 0n && amount <= BigInt(outstanding), 'Enter a positive amount up to the outstanding balance.');
+  return amount.toString();
+}
+
+/** @param {string} [selected] Amount in stroops, if the payer chose an installment. */
+export function intentFor(sdk, state, source, selected) {
   const { merchant, invoice, sac, asset = 'XLM' } = state;
   requireMatch(sdk.StrKey.isValidEd25519PublicKey(source), 'Use a funded Stellar testnet account.');
   testAsset(sdk, { asset, sac });
@@ -87,7 +96,9 @@ export function intentFor(sdk, state, source) {
     'The invoice address does not match the receiver and invoice ID.');
   requireMatch(typeof amount === 'string' && /^[1-9]\d*$/.test(amount) && BigInt(amount) <= 9223372036854775807n,
     'No payable balance. Refresh the invoice.');
-  return { kind: 'pay', source, receiver, owner, asset, sac, id, destination, amount };
+  const payment = selected ?? amount;
+  requireMatch(/^[1-9]\d*$/.test(payment) && BigInt(payment) <= BigInt(amount), 'The balance changed. Review the invoice again.');
+  return { kind: 'pay', source, receiver, owner, asset, sac, id, destination, amount: payment, outstanding: amount };
 }
 
 export function operation(sdk, intent) {
@@ -228,7 +239,7 @@ export async function signReviewed(sdk, wallet, review, current, ensureCurrent =
   const source = review.intent.source;
   const recheck = async () => {
     const state = await current();
-    requireMatch(JSON.stringify(intentFor(sdk, state, source)) === JSON.stringify(review.intent),
+    requireMatch(JSON.stringify(intentFor(sdk, state, source, review.intent.amount)) === JSON.stringify(review.intent),
       'The invoice or workspace changed. Review again. Nothing was submitted.');
     await checkWallet(sdk, wallet, source);
     ensureCurrent();
