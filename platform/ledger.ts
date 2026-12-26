@@ -172,21 +172,22 @@ export class Ledger {
       bill.asset === asset && bill.issued && bill.id && bill.afterLedger
         ? [{ ...bill, id: bill.id, afterLedger: bill.afterLedger }] : []);
     const db = this.store.db;
-    const add = db.prepare(`INSERT INTO transfers(eventId,merchant,bill,amount,reason,raw,ledger,txHash,time,asset,payer)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
+    const add = db.prepare(`INSERT INTO transfers(eventId,merchant,bill,amount,reason,raw,ledger,txHash,time,asset,confirmation,payer)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
     const update = db.prepare('UPDATE bills SET receivedStroops=? WHERE merchant=? AND key=? AND asset=?');
     for (const checked of transfers) {
       const { event } = checked;
       const result = merchantTransfer(receiver, owner, issued, checked, asset);
       const raw = JSON.stringify(event);
-      const prior = db.prepare('SELECT raw,merchant,asset FROM transfers WHERE eventId=?').get(event.id);
+      const prior = db.prepare('SELECT raw,merchant,asset,confirmation FROM transfers WHERE eventId=?').get(event.id);
       if (prior) {
         assert.equal(prior.merchant, merchant);
         assert.equal(prior.asset, asset);
         assert.deepEqual(JSON.parse(String(prior.raw)), event);
+        if (prior.confirmation) assert.deepEqual(JSON.parse(String(prior.confirmation)), checked.tx);
         continue;
       }
-      const fields = [raw, event.ledger, event.txHash, event.ledgerClosedAt, asset];
+      const fields = [raw, event.ledger, event.txHash, event.ledgerClosedAt, asset, JSON.stringify(checked.tx)];
       if (typeof result === 'string') {
         // Exceptions belong to the receiver's asset feed, never a different invoice or payout.
         const evidence = depositEvidence(receiver, checked);

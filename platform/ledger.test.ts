@@ -8,6 +8,7 @@ import { Address, Asset, Contract, Keypair, Networks, StrKey, nativeToScVal, xdr
 import { sac } from '../invoices.mjs';
 import type { Transfer } from '../reconciliation/domain.ts';
 import type { Read } from '../reconciliation/sync.ts';
+import { rebuild } from './journal.ts';
 import { Ledger, settlementHash } from './ledger.ts';
 import { assets } from './public/assets.js';
 import { Platform, type AssetCode } from './store.ts';
@@ -100,12 +101,24 @@ test('offline: verify receiver bindings and allocate independent payments only t
   await ledger.refresh(first);
   assert.equal(store.checkout(linkB.token).invoice.status, 'Partial');
   latestLedger++;
-  events = [payment(account(4), 20000000n)];
+  const installment = payment(account(4), 10000000n);
+  const companion = { ...installment, id: installment.id.slice(0, -1) + '1' };
+  events = [installment, companion, companion];
   await assert.rejects(ledger.refreshCheckout('0'.repeat(48)), /Invoice not found/);
   await ledger.refreshCheckout(linkB.token);
   const view = store.checkout(linkB.token);
   assert.equal(view.invoice.status, 'Paid');
-  assert.deepEqual(view.invoice.payments.map(e => e.payer), [account(3), account(4)]);
+  assert.deepEqual(view.invoice.payments.map(e => e.payer), [account(3), account(4), account(4)]);
+  const rows = store.db.prepare('SELECT raw,confirmation FROM transfers WHERE merchant=?').all(first);
+  const projection = rebuild({ network: Networks.TESTNET, receiver, owner }, 'XLM',
+    store.workspace(first).invoices.map(bill => ({
+      id: bill.id!, destination: bill.destination!, dueStroops: bill.dueStroops, afterLedger: bill.afterLedger!,
+    })), rows.map(row => ({ event: JSON.parse(String(row.raw)), tx: JSON.parse(String(row.confirmation)) })));
+  assert.equal(projection.journal.length, 3);
+  assert.equal(projection.allocated, 50000000n);
+  assert.equal(projection.outstanding, 50000000n);
+  assert.throws(() => store.db.exec('DELETE FROM transfers'), /Append-only/);
+  assert.throws(() => store.db.exec('UPDATE transfers SET amount=NULL'), /Append-only/);
   assert.equal(store.checkout(linkA.token).invoice.status, 'Awaiting');
   for (const hidden of [client.email, client.id, first, linkA.token, b.key]) {
     assert.ok(!JSON.stringify(view).includes(hidden));

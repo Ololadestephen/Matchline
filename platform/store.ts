@@ -116,6 +116,9 @@ export class Platform {
             CHECK (asset IN ('XLM', 'USDC'))`);
         }
       }
+      if (!this.db.prepare('PRAGMA table_info(transfers)').all().some(c => c.name === 'confirmation')) {
+        this.db.exec('ALTER TABLE transfers ADD COLUMN confirmation TEXT');
+      }
       const columns = this.db.prepare('PRAGMA table_info(bills)').all();
       for (const key of ['profile', 'extras']) {
         if (!columns.some(c => c.name === key)) {
@@ -123,6 +126,10 @@ export class Platform {
         }
       }
       this.db.exec(`
+        CREATE TRIGGER IF NOT EXISTS immutable_receipt BEFORE UPDATE ON transfers
+          BEGIN SELECT RAISE(ABORT,'Append-only journal'); END;
+        CREATE TRIGGER IF NOT EXISTS retain_receipt BEFORE DELETE ON transfers
+          BEGIN SELECT RAISE(ABORT,'Append-only journal'); END;
         CREATE TABLE IF NOT EXISTS profiles(
           merchant TEXT PRIMARY KEY REFERENCES merchants(id), data TEXT NOT NULL
         ) STRICT;
