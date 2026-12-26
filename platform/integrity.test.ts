@@ -3,6 +3,7 @@ import test from 'node:test';
 import proof from '../evidence/reconciliation-release.json' with { type: 'json' };
 import settlement from '../evidence/settlement.json' with { type: 'json' };
 import { merchantTransfer } from '../reconciliation/domain.ts';
+import { verifyLive } from './verify-live.ts';
 import { rebuild } from './journal.ts';
 import { invoice } from '../invoices.mjs';
 
@@ -77,4 +78,38 @@ test('distinct event indexes in one transaction survive replay; conflicting copi
   assert.equal(result.review, 10000000n);
   assert.throws(() => project([first, { ...first, tx: { ...first.tx, status: 'FAILED' } }]), /Conflicting/);
   assert.throws(() => rebuild({ ...proof, network: 'other' }, 'XLM', routes, events));
+});
+
+test('live verifier rejects missing history, changed anchors and incomplete event sets', async () => {
+  const latestLedger = steps.at(-1)!.ledger;
+  let oldestLedger = steps[0].ledger + 1;
+  let changed = false;
+  let omit = false;
+  const check = () =>
+    verifyLive(async (method, params) => {
+      if (method === 'getNetwork') return { passphrase: proof.network, protocolVersion: 30 };
+      if (method === 'getHealth') return { status: 'healthy', oldestLedger, latestLedger };
+      if (method === 'getLedgers') {
+        const step = steps.find((s) => s.ledger === params?.startLedger)!;
+        return { ledgers: [{ sequence: step.ledger, hash: changed ? '0'.repeat(64) : step.hash }] };
+      }
+      if (method === 'getEvents')
+        return {
+          oldestLedger,
+          latestLedger,
+          cursor: ((BigInt(latestLedger) << 32n) | 0xffffffffn).toString().padStart(19, '0') + '-4294967295',
+          events: events.slice(omit ? 1 : 0).map((e) => e.event),
+        };
+      assert.equal(method, 'getTransaction');
+      return events.find((e) => e.tx.txHash === params?.hash)!.tx;
+    });
+  await assert.rejects(check(), /outside retained history/);
+  oldestLedger--;
+  changed = true;
+  await assert.rejects(check(), assert.AssertionError);
+  changed = false;
+  omit = true;
+  await assert.rejects(check(), assert.AssertionError);
+  omit = false;
+  await check();
 });
